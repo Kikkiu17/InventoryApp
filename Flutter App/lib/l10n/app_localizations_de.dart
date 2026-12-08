@@ -1107,44 +1107,41 @@ class AppLocalizationsDe extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Zeigt die Übersicht nach einem App-Update automatisch an';
 
   @override
-  String get newFeatureMapCategory => 'Karte & Position';
+  String get newFeatureCameraCropCategory => 'Kamera & Zuschnitt';
   @override
-  String get newFeatureMapTitle => 'Mit einem Tippen auf der Karte finden';
+  String get newFeatureCameraCropTitle => 'Fotos direkt nach der Aufnahme zuschneiden';
   @override
-  String get newFeatureMapSubtitle => 'Tippen Sie auf das Positionsfeld, um Schublade und Zone hervorzuheben.';
+  String get newFeatureCameraCropSubtitle => 'Richten Sie die Komponente direkt nach der Aufnahme durch Ziehen der Ecken oder Ränder aus.';
   @override
-  String get newFeatureMapStep1 => 'Tippen Sie auf die Positionsmarke eines Elements (z. B. A1 · 2)';
+  String get newFeatureCameraCropStep1 => 'Nehmen Sie ein Foto auf und ziehen Sie Ecken oder Ränder auf den gewünschten Ausschnitt';
   @override
-  String get newFeatureMapStep2 => 'Schublade und genaue Zone leuchten auf der Karte orange auf';
+  String get newFeatureCameraCropStep2 => 'Tippen Sie auf \'Wiederholen\' für eine neue Aufnahme oder direkt auf \'OK\' zum Bestätigen';
 
   @override
-  String get newFeatureFilesCategory => 'Dateien & Anhänge';
+  String get newFeatureExistingCropCategory => 'Vorhandene Bilder';
   @override
-  String get newFeatureFilesTitle => 'Element direkt aus Dateien ansehen';
+  String get newFeatureExistingCropTitle => 'Gespeicherte Bilder jederzeit zuschneiden';
   @override
-  String get newFeatureFilesSubtitle => 'Öffnen Sie Details verknüpfter Elemente per Rechtsklick oder langem Drücken.';
+  String get newFeatureExistingCropSubtitle => 'Schneiden Sie gespeicherte Fotos im Editor, in der Vollbildansicht oder unter Dateien neu zu.';
   @override
-  String get newFeatureFilesStep1 => 'Klicken Sie mit der rechten Maustaste oder halten Sie eine Datei gedrückt';
+  String get newFeatureExistingCropStep1 => 'Tippen Sie auf \'Zuschneiden\' bei den Vorschaubildern im Editor oder in der Vollbildansicht';
   @override
-  String get newFeatureFilesStep2 => 'Wählen Sie \'Element ansehen\' für Details und Position';
+  String get newFeatureExistingCropStep2 => 'Wählen Sie unter Dateien per Rechtsklick oder langem Drücken auf ein Bild \'Zuschneiden\'';
 
   @override
-  String get newFeatureSettingsCategory => 'Einstellungen';
+  String get newFeatureMockComponent => 'Widerstand 10kΩ';
   @override
-  String get newFeatureSettingsTitle => 'Sofortige automatische Speicherung';
-  @override
-  String get newFeatureSettingsSubtitle => 'Jede Änderung wird ohne Bestätigungsbutton sofort gesichert.';
-  @override
-  String get newFeatureSettingsStep1 => 'Passen Sie Einstellungen nach Belieben an';
-  @override
-  String get newFeatureSettingsStep2 => 'Gehen Sie einfach zurück: alles ist bereits gespeichert';
+  String get newFeatureMockPhotoLabel => 'Komponentenfoto';
 
+  // Photo Crop Screen
   @override
-  String get newFeatureMockResistor => 'Widerstand 10kΩ';
+  String get cropPhotoTitle => 'Foto zuschneiden';
   @override
-  String get newFeatureMockFile => 'datasheet.pdf';
+  String get cropPhotoHint => 'Ziehe die Ecken zum Zuschneiden';
   @override
-  String get newFeatureMockViewItem => 'Element ansehen';
+  String get resetCrop => 'Zurücksetzen';
   @override
-  String get newFeatureMockAutoSaved => 'Automatisch gespeichert';
+  String get cropAction => 'Zuschneiden';
+  @override
+  String get cropPhotoError => 'Bild konnte zum Zuschneiden nicht geladen werden';
 }

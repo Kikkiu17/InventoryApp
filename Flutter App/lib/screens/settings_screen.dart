@@ -1,7 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart'
-    show CupertinoPageTransition, CupertinoRouteTransitionMixin;
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/settings.dart';
@@ -22,115 +19,6 @@ enum SettingsSubmenu {
   properties,
   data,
   about,
-}
-
-class SettingsSubmenuRoute<T> extends PageRoute<T>
-    with CupertinoRouteTransitionMixin<T> {
-  final WidgetBuilder builder;
-  @override
-  final String? title;
-
-  SettingsSubmenuRoute({
-    required this.builder,
-    this.title,
-    super.settings,
-  });
-
-  @override
-  DelegatedTransitionBuilder? get delegatedTransition =>
-      CupertinoPageTransition.delegatedTransition;
-
-  @override
-  Widget buildContent(BuildContext context) {
-    return _PredictiveBackObserverWidget(
-      route: this,
-      child: builder(context),
-    );
-  }
-
-  @override
-  bool get maintainState => true;
-
-  @override
-  String get debugLabel => '${super.debugLabel}(${settings.name})';
-
-  @override
-  void handleCommitBackGesture() {
-    if (!isCurrent) {
-      return;
-    }
-    navigator?.pop();
-    if (controller?.isAnimating ?? false) {
-      controller?.reverse();
-    }
-  }
-}
-
-class _PredictiveBackObserverWidget extends StatefulWidget {
-  final PageRoute<dynamic> route;
-  final Widget child;
-
-  const _PredictiveBackObserverWidget({
-    required this.route,
-    required this.child,
-  });
-
-  @override
-  State<_PredictiveBackObserverWidget> createState() =>
-      _PredictiveBackObserverWidgetState();
-}
-
-class _PredictiveBackObserverWidgetState
-    extends State<_PredictiveBackObserverWidget> with WidgetsBindingObserver {
-  bool _handlingGesture = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
-    if (!widget.route.isCurrent || !widget.route.popGestureEnabled) {
-      return false;
-    }
-    _handlingGesture = true;
-    widget.route.handleStartBackGesture(progress: 1.0 - backEvent.progress);
-    return true;
-  }
-
-  @override
-  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
-    if (!_handlingGesture || !widget.route.isCurrent) return;
-    widget.route
-        .handleUpdateBackGestureProgress(progress: 1.0 - backEvent.progress);
-  }
-
-  @override
-  void handleCommitBackGesture() {
-    if (!_handlingGesture) return;
-    _handlingGesture = false;
-    widget.route.handleCommitBackGesture();
-  }
-
-  @override
-  void handleCancelBackGesture() {
-    if (!_handlingGesture) return;
-    _handlingGesture = false;
-    widget.route.handleCancelBackGesture();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return widget.child;
-  }
 }
 
 class SettingsScreen extends StatefulWidget {
@@ -174,6 +62,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   late DataService _dataService;
   final _stateNotifier = _SettingsStateNotifier();
   bool _initialSubmenuHandled = false;
+  bool _hasPendingChanges = false;
 
   @override
   void initState() {
@@ -228,6 +117,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _loadFromSettings(AppSettings s) {
     _lastSettingsRef = s;
+    _hasPendingChanges = false;
     _containers = s.containers
         .map((c) => ContainerConfig(
               id: c.id,
@@ -279,36 +169,46 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   void _onDataChanged() {
+    _hasPendingChanges = true;
     _stateNotifier.notify();
-    _save();
+    _save(force: true);
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool force = false}) async {
     final ds = _dataService;
-    if (_containers.isEmpty && ds.settings.containers.isNotEmpty) {
-      _containers = ds.settings.containers.map((c) => c.clone()).toList();
-    }
-    if (_tags.isEmpty && ds.settings.availableTags.isNotEmpty) {
-      _tags = List.from(ds.settings.availableTags);
-    }
-    if (_specialTags.isEmpty && ds.settings.specialTags.isNotEmpty) {
-      _specialTags = ds.settings.specialTags.map((t) => t.clone()).toList();
-    }
-    if (_drawerDividers.isEmpty && ds.settings.drawerDividers.isNotEmpty) {
-      _drawerDividers = Map.from(ds.settings.drawerDividers);
-    }
-    await ds.updateSettings(AppSettings(
-      containers: _containers,
-      availableTags: _tags,
-      tagTree: _tagTree,
-      specialTags: _specialTags,
-      drawerDividers: _drawerDividers,
-      bufferBags: ds.settings.bufferBags,
-    ));
-    _lastSettingsRef = ds.settings;
-
     final url = _serverUrlCtrl.text.trim();
-    if (url.isNotEmpty && url != ds.serverUrl) {
+    final urlChanged = url.isNotEmpty && url != ds.serverUrl;
+
+    if (!force && !_hasPendingChanges && !urlChanged) {
+      return;
+    }
+
+    if (force || _hasPendingChanges) {
+      if (_containers.isEmpty && ds.settings.containers.isNotEmpty) {
+        _containers = ds.settings.containers.map((c) => c.clone()).toList();
+      }
+      if (_tags.isEmpty && ds.settings.availableTags.isNotEmpty) {
+        _tags = List.from(ds.settings.availableTags);
+      }
+      if (_specialTags.isEmpty && ds.settings.specialTags.isNotEmpty) {
+        _specialTags = ds.settings.specialTags.map((t) => t.clone()).toList();
+      }
+      if (_drawerDividers.isEmpty && ds.settings.drawerDividers.isNotEmpty) {
+        _drawerDividers = Map.from(ds.settings.drawerDividers);
+      }
+      _hasPendingChanges = false;
+      await ds.updateSettings(AppSettings(
+        containers: _containers,
+        availableTags: _tags,
+        tagTree: _tagTree,
+        specialTags: _specialTags,
+        drawerDividers: _drawerDividers,
+        bufferBags: ds.settings.bufferBags,
+      ));
+      _lastSettingsRef = ds.settings;
+    }
+
+    if (urlChanged) {
       await ds.setServerUrl(url);
     }
   }
@@ -922,7 +822,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _openSubmenu(SettingsSubmenu submenu) {
     _activeSubmenu = submenu;
-    final route = SettingsSubmenuRoute<void>(
+    final route = MaterialPageRoute<void>(
       builder: (routeContext) => _buildSubmenuScaffold(submenu, routeContext),
       settings: RouteSettings(name: '/settings/${submenu.name}'),
     );
@@ -953,7 +853,11 @@ class _SettingsScreenState extends State<SettingsScreen>
         return Scaffold(
           appBar: AppBar(
             leading: BackButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () {
+                if (ModalRoute.of(context)?.isCurrent ?? false) {
+                  Navigator.of(context).maybePop();
+                }
+              },
             ),
             title: Text(title),
           ),
@@ -1119,7 +1023,9 @@ class _SettingsScreenState extends State<SettingsScreen>
               size: 20,
             ),
             onTap: () {
-              _openSubmenu(submenu);
+              if (_activeSubmenu == null) {
+                _openSubmenu(submenu);
+              }
             },
           ),
         );

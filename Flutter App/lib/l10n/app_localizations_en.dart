@@ -1094,44 +1094,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Automatically show the feature guide when the app is updated';
 
   @override
-  String get newFeatureMapCategory => 'Map & Position';
+  String get newFeatureCameraCropCategory => 'Camera & Crop';
   @override
-  String get newFeatureMapTitle => 'Find on Map in One Tap';
+  String get newFeatureCameraCropTitle => 'Crop Photos Right After Capture';
   @override
-  String get newFeatureMapSubtitle => 'Tap the position badge to instantly reveal the drawer and zone on the map.';
+  String get newFeatureCameraCropSubtitle => 'Frame your component cleanly by dragging the corners or edges right after taking a photo.';
   @override
-  String get newFeatureMapStep1 => 'Tap the position badge on any item tile (e.g. A1 · 2)';
+  String get newFeatureCameraCropStep1 => 'Take a photo and drag the corner or edge handles to frame the component';
   @override
-  String get newFeatureMapStep2 => 'The drawer and exact zone light up in bright orange on the map';
+  String get newFeatureCameraCropStep2 => 'Tap \'Retry\' to shoot again, or tap \'OK\' right away to keep it as is';
 
   @override
-  String get newFeatureFilesCategory => 'Files & Attachments';
+  String get newFeatureExistingCropCategory => 'Existing Images';
   @override
-  String get newFeatureFilesTitle => 'View Item Directly from Files';
+  String get newFeatureExistingCropTitle => 'Crop Saved Images Anytime';
   @override
-  String get newFeatureFilesSubtitle => 'Open linked item details with a right-click or long-press on any file.';
+  String get newFeatureExistingCropSubtitle => 'Refine any saved photo from the component editor, fullscreen viewer, or the Files tab.';
   @override
-  String get newFeatureFilesStep1 => 'Right-click or long-press any file in the Files page';
+  String get newFeatureExistingCropStep1 => 'Tap the \'Crop\' button on thumbnails in the component editor or in the fullscreen viewer';
   @override
-  String get newFeatureFilesStep2 => 'Choose \'View item\' to inspect its details and position';
+  String get newFeatureExistingCropStep2 => 'In the Files tab, right-click or long-press any image and choose \'Crop\'';
 
   @override
-  String get newFeatureSettingsCategory => 'Settings & Navigation';
+  String get newFeatureMockComponent => '10kΩ Resistor';
   @override
-  String get newFeatureSettingsTitle => 'Instant Auto-Save Everywhere';
-  @override
-  String get newFeatureSettingsSubtitle => 'Preferences are saved immediately without needing a save button.';
-  @override
-  String get newFeatureSettingsStep1 => 'Change any setting or option freely';
-  @override
-  String get newFeatureSettingsStep2 => 'Navigate back anytime: changes are already preserved';
+  String get newFeatureMockPhotoLabel => 'Component photo';
 
+  // Photo Crop Screen
   @override
-  String get newFeatureMockResistor => '10kΩ Resistor';
+  String get cropPhotoTitle => 'Crop photo';
   @override
-  String get newFeatureMockFile => 'datasheet.pdf';
+  String get cropPhotoHint => 'Drag the corners to crop';
   @override
-  String get newFeatureMockViewItem => 'View item';
+  String get resetCrop => 'Reset';
   @override
-  String get newFeatureMockAutoSaved => 'Auto-saved';
+  String get cropAction => 'Crop';
+  @override
+  String get cropPhotoError => 'Unable to load image for cropping';
 }

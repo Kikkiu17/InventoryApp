@@ -1110,44 +1110,41 @@ class AppLocalizationsFr extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Affiche automatiquement le guide lors de la mise à jour de l\'application';
 
   @override
-  String get newFeatureMapCategory => 'Plan & Emplacement';
+  String get newFeatureCameraCropCategory => 'Photo & Recadrage';
   @override
-  String get newFeatureMapTitle => 'Localiser sur le plan en un geste';
+  String get newFeatureCameraCropTitle => 'Recadrez juste après la prise';
   @override
-  String get newFeatureMapSubtitle => 'Touchez le badge d\'emplacement pour surligner aussitôt le tiroir et la zone.';
+  String get newFeatureCameraCropSubtitle => 'Cadrez précisément le composant en faisant glisser les coins ou les bords avant d\'enregistrer.';
   @override
-  String get newFeatureMapStep1 => 'Touchez le badge d\'emplacement sur un élément (ex. A1 · 2)';
+  String get newFeatureCameraCropStep1 => 'Prenez une photo et faites glisser les coins ou les bords pour cadrer le composant';
   @override
-  String get newFeatureMapStep2 => 'Le tiroir et la zone exacte s\'allument en orange sur le plan';
+  String get newFeatureCameraCropStep2 => 'Touchez \'Réessayer\' pour reprendre la photo, ou \'OK\' directement pour confirmer';
 
   @override
-  String get newFeatureFilesCategory => 'Fichiers & Pièces jointes';
+  String get newFeatureExistingCropCategory => 'Images Existantes';
   @override
-  String get newFeatureFilesTitle => 'Voir l\'élément depuis les fichiers';
+  String get newFeatureExistingCropTitle => 'Recadrez vos images enregistrées';
   @override
-  String get newFeatureFilesSubtitle => 'Ouvrez la fiche de l\'élément d\'un clic droit ou d\'un appui long.';
+  String get newFeatureExistingCropSubtitle => 'Ajustez n\'importe quelle photo enregistrée depuis l\'éditeur, la visionneuse ou l\'onglet Fichiers.';
   @override
-  String get newFeatureFilesStep1 => 'Faites un clic droit ou un appui long sur un fichier dans la page Fichiers';
+  String get newFeatureExistingCropStep1 => 'Touchez le bouton \'Recadrer\' sur les miniatures de l\'éditeur ou en plein écran';
   @override
-  String get newFeatureFilesStep2 => 'Choisissez \'Voir l\'élément\' pour afficher ses détails et sa position';
+  String get newFeatureExistingCropStep2 => 'Dans Fichiers, faites un clic droit ou un appui long sur une image et choisissez \'Recadrer\'';
 
   @override
-  String get newFeatureSettingsCategory => 'Paramètres';
+  String get newFeatureMockComponent => 'Résistance 10kΩ';
   @override
-  String get newFeatureSettingsTitle => 'Sauvegarde automatique instantanée';
-  @override
-  String get newFeatureSettingsSubtitle => 'Chaque préférence est enregistrée sans bouton de validation.';
-  @override
-  String get newFeatureSettingsStep1 => 'Modifiez n\'importe quel paramètre librement';
-  @override
-  String get newFeatureSettingsStep2 => 'Revenez en arrière à tout moment : tout est déjà sauvegardé';
+  String get newFeatureMockPhotoLabel => 'Photo du composant';
 
+  // Photo Crop Screen
   @override
-  String get newFeatureMockResistor => 'Résistance 10kΩ';
+  String get cropPhotoTitle => 'Recadrer la photo';
   @override
-  String get newFeatureMockFile => 'datasheet.pdf';
+  String get cropPhotoHint => 'Faites glisser les coins pour recadrer';
   @override
-  String get newFeatureMockViewItem => 'Voir l\'élément';
+  String get resetCrop => 'Réinitialiser';
   @override
-  String get newFeatureMockAutoSaved => 'Enregistrement auto';
+  String get cropAction => 'Recadrer';
+  @override
+  String get cropPhotoError => 'Impossible de charger l\'image pour le recadrage';
 }

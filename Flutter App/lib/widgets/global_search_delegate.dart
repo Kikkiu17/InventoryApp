@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +9,7 @@ import '../models/settings.dart';
 import '../services/data_service.dart';
 import '../services/pdf_export_service.dart';
 import 'component_view_dialog.dart';
+import 'image_viewer.dart';
 import '../main.dart';
 
 class GlobalSearchDelegate extends SearchDelegate<void> {
@@ -181,10 +184,33 @@ class GlobalSearchResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
     final effectiveDs = ds ?? context.read<DataService>();
-    final c = res.component;
+    return ListenableBuilder(
+      listenable: effectiveDs,
+      builder: (context, _) => _buildTile(context, effectiveDs),
+    );
+  }
+
+  Widget _buildTile(BuildContext context, DataService effectiveDs) {
+    final l10n = context.l10n;
     final isBuffer = res.inventoryId == '_buffer_';
+    final effectiveInventoryId = isBuffer ? '_buffer_' : res.inventoryId;
+    final persistTarget = resolveCropPersistTarget(
+      effectiveDs,
+      res.component.id,
+      inventoryId: effectiveInventoryId,
+    );
+    final c = persistTarget == CropPersistTarget.activeInventory
+        ? effectiveDs.components.firstWhere(
+            (comp) => comp.id == res.component.id,
+            orElse: () => res.component,
+          )
+        : (persistTarget == CropPersistTarget.buffer
+            ? effectiveDs.bufferComponents.firstWhere(
+                (comp) => comp.id == res.component.id,
+                orElse: () => res.component,
+              )
+            : res.component);
     final cs = Theme.of(context).colorScheme;
 
     // Resolve property definitions for this component's inventory
@@ -367,43 +393,98 @@ class GlobalSearchResultTile extends StatelessWidget {
           ],
         ],
       ),
-      trailing: Column(
+      trailing: Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: isBuffer ? cs.secondaryContainer : cs.primaryContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              res.inventoryName,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
-                color: isBuffer ? cs.onSecondaryContainer : cs.onPrimaryContainer,
+          if (c.images.isNotEmpty) ...[
+            GestureDetector(
+              key: ValueKey('global_search_image_${c.id}'),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (viewerCtx) => FullscreenImageViewer(
+                      images: List<String>.from(c.images),
+                      initialIndex: 0,
+                      inventoryId: effectiveInventoryId,
+                      onCropImage: persistTarget != CropPersistTarget.none
+                          ? (imgIndex, imgPath) => cropAndPersistComponentImage(
+                                viewerCtx,
+                                dataService: effectiveDs,
+                                component: c,
+                                imageIndex: imgIndex,
+                                imagePath: imgPath,
+                                inventoryId: effectiveInventoryId,
+                              )
+                          : null,
+                    ),
+                  ),
+                );
+              },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: _buildImageWidget(
+                    effectiveDs,
+                    c.images.first,
+                    effectiveInventoryId,
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: c.quantity == 0
-                  ? cs.errorContainer.withValues(alpha: 0.6)
-                  : cs.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              l10n.qtyShort(c.quantity),
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: c.quantity == 0 ? cs.error : cs.onSurfaceVariant,
+            const SizedBox(width: 8),
+          ],
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 110),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color:
+                        isBuffer ? cs.secondaryContainer : cs.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    res.inventoryName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      color: isBuffer
+                          ? cs.onSecondaryContainer
+                          : cs.onPrimaryContainer,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: c.quantity == 0
+                      ? cs.errorContainer.withValues(alpha: 0.6)
+                      : cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  l10n.qtyShort(c.quantity),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: c.quantity == 0 ? cs.error : cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -412,7 +493,7 @@ class GlobalSearchResultTile extends StatelessWidget {
           context: context,
           builder: (ctx) => ComponentViewDialog(
             component: c,
-            inventoryId: isBuffer ? '_buffer_' : res.inventoryId,
+            inventoryId: effectiveInventoryId,
             settings: res.settings ??
                 AppSettings(
                   containers: effectiveDs.settings.containers,
@@ -467,5 +548,54 @@ class GlobalSearchResultTile extends StatelessWidget {
         );
       },
     );
+  }
+
+  Widget _buildImageWidget(
+    DataService ds,
+    String imagePath,
+    String inventoryId,
+  ) {
+    if (imagePath.startsWith('/') ||
+        RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(imagePath)) {
+      return Image.file(
+        File(imagePath),
+        fit: BoxFit.cover,
+        errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
+      );
+    } else if (imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://')) {
+      return Image.network(
+        imagePath,
+        fit: BoxFit.cover,
+        errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
+      );
+    } else {
+      final localPath = ds.getLocalAttachmentPathSync(imagePath, inventoryId);
+      if (localPath.isNotEmpty) {
+        final localFile = File(localPath);
+        if (localFile.existsSync()) {
+          return Image.file(
+            localFile,
+            fit: BoxFit.cover,
+            errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
+          );
+        }
+      }
+      if (ds.mode == StorageMode.remote && ds.serverConnected) {
+        final url = ds.getAttachmentUrl(imagePath, inventoryId);
+        if (url.isNotEmpty) {
+          return Image.network(
+            url,
+            fit: BoxFit.cover,
+            errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
+          );
+        }
+      }
+      return Image.file(
+        File(localPath),
+        fit: BoxFit.cover,
+        errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
+      );
+    }
   }
 }

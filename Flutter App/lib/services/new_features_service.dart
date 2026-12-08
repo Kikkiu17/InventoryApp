@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../screens/new_features_screen.dart';
+import 'features_catalog.dart';
 import 'update_service.dart';
 
 class NewFeaturesService {
@@ -53,11 +54,23 @@ class NewFeaturesService {
     }
   }
 
-  /// Marks the given version (or current app version) as seen
+  /// Marks the given version (or the newer of current app version and
+  /// [FeaturesCatalog.currentCatalogVersion]) as seen
   static Future<void> markCurrentVersionSeen([String? version]) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final ver = version ?? await getCurrentAppVersion();
+      final String ver;
+      if (version != null) {
+        ver = version;
+      } else {
+        final current = await getCurrentAppVersion();
+        final cleanCurrent = UpdateService.cleanVersion(current);
+        final cleanCatalog =
+            UpdateService.cleanVersion(FeaturesCatalog.currentCatalogVersion);
+        ver = UpdateService.isNewerVersion(cleanCatalog, cleanCurrent)
+            ? FeaturesCatalog.currentCatalogVersion
+            : current;
+      }
       await prefs.setString(prefKeyLastSeenVersion, ver);
     } catch (_) {}
   }
@@ -69,29 +82,33 @@ class NewFeaturesService {
     if (versionOverride != null) return versionOverride!;
     try {
       final info = await PackageInfo.fromPlatform();
-      return info.version.isNotEmpty ? info.version : '1.19.3';
+      return info.version.isNotEmpty ? info.version : '1.20.0';
     } catch (_) {
-      return '1.19.3';
+      return '1.20.0';
     }
   }
 
-  /// Determines if the new features screen should be shown automatically
+  /// Determines if the new features screen should be shown automatically.
+  ///
+  /// Gated on [FeaturesCatalog.currentCatalogVersion] so patch or maintenance
+  /// releases that do not advance the catalog do not re-trigger old slides.
   static Future<bool> shouldShow() async {
     final dontShow = await isDontShowOnUpdateEnabled();
     if (dontShow) return false;
 
-    final lastSeen = await getLastSeenVersion();
-    final current = await getCurrentAppVersion();
+    if (FeaturesCatalog.getFeatures().isEmpty) return false;
 
+    final lastSeen = await getLastSeenVersion();
     if (lastSeen == null) {
       // First time running with this feature: show to inform user
       return true;
     }
 
-    final cleanCurrent = UpdateService.cleanVersion(current);
+    final cleanCatalog =
+        UpdateService.cleanVersion(FeaturesCatalog.currentCatalogVersion);
     final cleanLastSeen = UpdateService.cleanVersion(lastSeen);
 
-    return UpdateService.isNewerVersion(cleanCurrent, cleanLastSeen);
+    return UpdateService.isNewerVersion(cleanCatalog, cleanLastSeen);
   }
 
   /// Automatically prompts the new features screen on app startup if applicable

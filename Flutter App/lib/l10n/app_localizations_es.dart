@@ -1101,44 +1101,41 @@ class AppLocalizationsEs extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Muestra automáticamente la guía al actualizar la app';
 
   @override
-  String get newFeatureMapCategory => 'Mapa y Ubicación';
+  String get newFeatureCameraCropCategory => 'Cámara y Recorte';
   @override
-  String get newFeatureMapTitle => 'Encuentra en el mapa con un toque';
+  String get newFeatureCameraCropTitle => 'Recorta justo al hacer la foto';
   @override
-  String get newFeatureMapSubtitle => 'Toca la insignia de ubicación para resaltar al instante el cajón y la zona.';
+  String get newFeatureCameraCropSubtitle => 'Encuadra mejor el componente arrastrando las esquinas o los bordes antes de guardar la foto.';
   @override
-  String get newFeatureMapStep1 => 'Toca la etiqueta de ubicación en cualquier elemento (ej. A1 · 2)';
+  String get newFeatureCameraCropStep1 => 'Haz una foto y arrastra las esquinas o los bordes para encuadrar el componente';
   @override
-  String get newFeatureMapStep2 => 'El cajón y la zona exacta se iluminan en naranja en el mapa';
+  String get newFeatureCameraCropStep2 => 'Toca \'Reintentar\' para repetir la foto o \'Aceptar\' directamente para confirmarla';
 
   @override
-  String get newFeatureFilesCategory => 'Archivos y Adjuntos';
+  String get newFeatureExistingCropCategory => 'Imágenes Existentes';
   @override
-  String get newFeatureFilesTitle => 'Ver elemento directamente desde Archivos';
+  String get newFeatureExistingCropTitle => 'Recorta imágenes ya guardadas';
   @override
-  String get newFeatureFilesSubtitle => 'Abre la ficha del elemento vinculado con clic derecho o pulsación larga.';
+  String get newFeatureExistingCropSubtitle => 'Mejora el encuadre de cualquier foto guardada desde el editor, el visor o la pestaña Archivos.';
   @override
-  String get newFeatureFilesStep1 => 'Haz clic derecho o mantén presionado un archivo en Archivos';
+  String get newFeatureExistingCropStep1 => 'Toca el botón \'Recortar\' en las miniaturas del editor o en el visor a pantalla completa';
   @override
-  String get newFeatureFilesStep2 => 'Elige \'Ver elemento\' para consultar detalles y ubicación';
+  String get newFeatureExistingCropStep2 => 'En Archivos, haz clic derecho o mantén pulsada una imagen y elige \'Recortar\'';
 
   @override
-  String get newFeatureSettingsCategory => 'Ajustes';
+  String get newFeatureMockComponent => 'Resistencia 10kΩ';
   @override
-  String get newFeatureSettingsTitle => 'Guardado instantáneo sin botones';
-  @override
-  String get newFeatureSettingsSubtitle => 'Cualquier preferencia se guarda al instante sin necesidad de confirmación.';
-  @override
-  String get newFeatureSettingsStep1 => 'Modifica cualquier ajuste libremente en las preferencias';
-  @override
-  String get newFeatureSettingsStep2 => 'Vuelve atrás en cualquier momento: todo queda guardado';
+  String get newFeatureMockPhotoLabel => 'Foto del componente';
 
+  // Photo Crop Screen
   @override
-  String get newFeatureMockResistor => 'Resistencia 10kΩ';
+  String get cropPhotoTitle => 'Recortar foto';
   @override
-  String get newFeatureMockFile => 'datasheet.pdf';
+  String get cropPhotoHint => 'Arrastra las esquinas para recortar';
   @override
-  String get newFeatureMockViewItem => 'Ver elemento';
+  String get resetCrop => 'Restablecer';
   @override
-  String get newFeatureMockAutoSaved => 'Guardado automático';
+  String get cropAction => 'Recortar';
+  @override
+  String get cropPhotoError => 'No se pudo cargar la imagen para recortar';
 }

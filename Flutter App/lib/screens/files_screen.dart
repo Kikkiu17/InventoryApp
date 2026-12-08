@@ -17,6 +17,7 @@ class FilesScreenItem {
   final String path;
   final bool isLink;
   final bool isImage;
+  final int? imageIndex;
 
   FilesScreenItem({
     required this.component,
@@ -24,6 +25,7 @@ class FilesScreenItem {
     required this.path,
     this.isLink = false,
     this.isImage = false,
+    this.imageIndex,
   });
 }
 
@@ -44,15 +46,55 @@ class _FilesScreenState extends State<FilesScreen> {
     super.dispose();
   }
 
+  Future<String?> _cropImageItem(
+    BuildContext context,
+    FilesScreenItem item, {
+    String? currentPathOverride,
+    String? expectedInventoryId,
+  }) async {
+    if (!item.isImage) return null;
+    final ds = context.read<DataService>();
+    final targetInvId = expectedInventoryId ?? ds.currentInventoryId;
+    if (targetInvId != ds.currentInventoryId) return null;
+    final latestComp =
+        ds.components.where((c) => c.id == item.component.id).firstOrNull;
+    if (latestComp == null) return null;
+
+    final currentPath = currentPathOverride ?? item.path;
+    int idx = item.imageIndex ?? -1;
+    if (idx < 0 ||
+        idx >= latestComp.images.length ||
+        latestComp.images[idx] != currentPath) {
+      idx = latestComp.images.indexOf(currentPath);
+    }
+    if (idx < 0) return null;
+
+    return cropAndPersistComponentImage(
+      context,
+      dataService: ds,
+      component: latestComp,
+      imageIndex: idx,
+      imagePath: currentPath,
+      inventoryId: targetInvId,
+    );
+  }
+
   Future<void> _openAttachment(
       BuildContext context, FilesScreenItem item) async {
     if (item.isImage) {
+      final openedInventoryId = context.read<DataService>().currentInventoryId;
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => FullscreenImageViewer(
+          builder: (viewerCtx) => FullscreenImageViewer(
             images: [item.path],
             initialIndex: 0,
+            onCropImage: (_, currentPath) => _cropImageItem(
+              viewerCtx,
+              item,
+              currentPathOverride: currentPath,
+              expectedInventoryId: openedInventoryId,
+            ),
           ),
         ),
       );
@@ -366,6 +408,17 @@ class _FilesScreenState extends State<FilesScreen> {
           ],
         ),
       ),
+      if (item.isImage)
+        PopupMenuItem<String>(
+          value: 'crop',
+          child: Row(
+            children: [
+              const Icon(Icons.crop, size: 18),
+              const SizedBox(width: 10),
+              Text(l10n.cropAction),
+            ],
+          ),
+        ),
       if (!item.isImage)
         PopupMenuItem<String>(
           value: 'rename',
@@ -399,6 +452,9 @@ class _FilesScreenState extends State<FilesScreen> {
     switch (action) {
       case 'see_item':
         await _seeItem(context, item);
+        break;
+      case 'crop':
+        await _cropImageItem(context, item);
         break;
       case 'rename':
         await _renameAttachment(context, item);
@@ -451,7 +507,8 @@ class _FilesScreenState extends State<FilesScreen> {
 
   Widget _buildImageWidget(BuildContext context, String imagePath) {
     final ds = Provider.of<DataService>(context, listen: false);
-    if (imagePath.startsWith('/')) {
+    if (imagePath.startsWith('/') ||
+        RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(imagePath)) {
       return Image.file(
         File(imagePath),
         fit: BoxFit.cover,
@@ -465,6 +522,17 @@ class _FilesScreenState extends State<FilesScreen> {
         errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
       );
     } else {
+      final localPath = ds.getLocalAttachmentPathSync(imagePath);
+      if (localPath.isNotEmpty) {
+        final localFile = File(localPath);
+        if (localFile.existsSync()) {
+          return Image.file(
+            localFile,
+            fit: BoxFit.cover,
+            errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
+          );
+        }
+      }
       if (ds.mode == StorageMode.remote && ds.serverConnected) {
         return Image.network(
           ds.getAttachmentUrl(imagePath),
@@ -472,7 +540,6 @@ class _FilesScreenState extends State<FilesScreen> {
           errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
         );
       } else {
-        final localPath = ds.getLocalAttachmentPathSync(imagePath);
         return Image.file(
           File(localPath),
           fit: BoxFit.cover,
@@ -540,6 +607,7 @@ class _FilesScreenState extends State<FilesScreen> {
           path: imgPath,
           isLink: false,
           isImage: true,
+          imageIndex: i,
         ));
       }
     }

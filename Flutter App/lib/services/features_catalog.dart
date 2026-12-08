@@ -3,151 +3,109 @@ import '../l10n/app_localizations.dart';
 import '../models/component.dart';
 import 'data_service.dart';
 
-/// Holds sample data used for rendering dynamic visual examples
+/// Holds sample data used for rendering dynamic visual examples.
+///
+/// Extracted purely in memory (< 0.1ms, zero disk or network I/O) with safe
+/// localized fallbacks when inventory data is absent.
 class FeatureSampleData {
-  // Map Highlight Feature
+  /// Name of a real user component (preferring one with saved images), or a
+  /// localized fallback component name.
   final String componentName;
-  final String componentSubtitle;
-  final int cabinet;
-  final String drawer;
-  final int zone;
+
+  /// Display label for a saved photo (basename of an existing image reference
+  /// or a localized fallback label).
+  final String photoLabel;
+
+  /// Number of images attached to the matched component (or `1` for fallback).
+  final int imageCount;
+
+  /// Whether [componentName] came from an in-memory user [Component].
   final bool isRealComponent;
 
-  // Files Inspection Feature
-  final String fileName;
-  final String fileSubtitle;
-  final String linkedComponentName;
-  final String linkedComponentPosition;
-  final bool isRealFile;
-
-  // Auto-Save Settings Feature
-  final bool isDarkMode;
-  final String serverUrl;
+  /// Whether [photoLabel] came from an in-memory image reference.
+  final bool isRealImage;
 
   const FeatureSampleData({
     required this.componentName,
-    required this.componentSubtitle,
-    required this.cabinet,
-    required this.drawer,
-    required this.zone,
+    required this.photoLabel,
+    required this.imageCount,
     required this.isRealComponent,
-    required this.fileName,
-    required this.fileSubtitle,
-    required this.linkedComponentName,
-    required this.linkedComponentPosition,
-    required this.isRealFile,
-    required this.isDarkMode,
-    required this.serverUrl,
+    required this.isRealImage,
   });
 
-  /// Extracts real data from DataService in memory (< 0.1ms, zero network calls),
-  /// or falls back to standard mock samples if no suitable user data exists.
+  static String _extractPhotoLabel(String rawPath, AppLocalizations l10n) {
+    final trimmed = rawPath.trim();
+    if (trimmed.isEmpty) return l10n.newFeatureMockPhotoLabel;
+    final withoutQuery = trimmed.split('?').first.split('#').first;
+    final segments = withoutQuery.split(RegExp(r'[/\\]'));
+    final basename = segments.isNotEmpty ? segments.last.trim() : '';
+    return basename.isNotEmpty ? basename : l10n.newFeatureMockPhotoLabel;
+  }
+
+  /// Extracts real data from [DataService] in memory (< 0.1ms, zero I/O),
+  /// falling back to localized sample values if no suitable data exists.
   factory FeatureSampleData.fromDataService(
-      DataService? ds, AppLocalizations l10n) {
+    DataService? ds,
+    AppLocalizations l10n,
+  ) {
     if (ds == null || ds.components.isEmpty) {
       return FeatureSampleData.fallback(l10n);
     }
 
-    // 1. Find a real component that has a drawer position assigned
-    Component? mapComp;
+    Component? compWithImage;
+    String? firstValidImage;
+    int validImageCount = 0;
+    Component? firstNamedComp;
+
     for (final c in ds.components) {
-      if (c.drawer.trim().isNotEmpty && c.cabinet > 0) {
-        mapComp = c;
+      if (firstNamedComp == null && c.name.trim().isNotEmpty) {
+        firstNamedComp = c;
+      }
+      if (compWithImage == null && c.images.isNotEmpty) {
+        final nonEmpty =
+            c.images.where((p) => p.trim().isNotEmpty).toList(growable: false);
+        if (nonEmpty.isNotEmpty) {
+          compWithImage = c;
+          firstValidImage = nonEmpty.first;
+          validImageCount = nonEmpty.length;
+        }
+      }
+      if (compWithImage != null && firstNamedComp != null) {
         break;
       }
     }
 
-    // 2. Find a real file or image attachment
-    String? realFileName;
-    String? realFileSub;
-    String? realLinkedCompName;
-    String? realLinkedCompPos;
-    bool foundFile = false;
-
-    for (final c in ds.components) {
-      if (c.attachments.isNotEmpty) {
-        final att = c.attachments.first;
-        realFileName =
-            att.name.isNotEmpty ? att.name : att.path.split('/').last;
-        realFileSub = att.isLink ? 'Link' : 'File';
-        realLinkedCompName = c.name;
-        realLinkedCompPos = c.drawer.isNotEmpty
-            ? '[${c.cabinet}] ${c.drawer} · ${c.drawerZone ?? 1}'
-            : '';
-        foundFile = true;
-        break;
-      } else if (c.images.isNotEmpty) {
-        final img = c.images.first;
-        realFileName = img.split('/').last;
-        realFileSub = 'Foto';
-        realLinkedCompName = c.name;
-        realLinkedCompPos = c.drawer.isNotEmpty
-            ? '[${c.cabinet}] ${c.drawer} · ${c.drawerZone ?? 1}'
-            : '';
-        foundFile = true;
-        break;
-      }
-    }
-
-    final isDark = ds.themeMode == ThemeMode.dark;
-    final server = ds.serverUrl.isNotEmpty
-        ? ds.serverUrl
-        : 'http://192.168.1.2:8080';
+    final selectedComp = compWithImage ?? firstNamedComp;
+    final hasRealCompName =
+        selectedComp != null && selectedComp.name.trim().isNotEmpty;
+    final hasRealImage = compWithImage != null && firstValidImage != null;
 
     return FeatureSampleData(
-      componentName: mapComp != null && mapComp.name.isNotEmpty
-          ? mapComp.name
-          : l10n.newFeatureMockResistor,
-      componentSubtitle: mapComp != null && mapComp.description.isNotEmpty
-          ? mapComp.description
-          : (mapComp != null && mapComp.tags.isNotEmpty
-              ? mapComp.tags.first
-              : '0805 1% SMD'),
-      cabinet: mapComp?.cabinet ?? 1,
-      drawer: mapComp != null && mapComp.drawer.isNotEmpty
-          ? mapComp.drawer
-          : 'A1',
-      zone: mapComp?.drawerZone ?? 2,
-      isRealComponent: mapComp != null,
-      fileName: foundFile && realFileName != null
-          ? realFileName
-          : l10n.newFeatureMockFile,
-      fileSubtitle:
-          foundFile && realFileSub != null ? realFileSub : '1.2 MB',
-      linkedComponentName: foundFile && realLinkedCompName != null
-          ? realLinkedCompName
-          : 'Arduino Nano',
-      linkedComponentPosition:
-          foundFile && realLinkedCompPos != null && realLinkedCompPos.isNotEmpty
-              ? realLinkedCompPos
-              : '[1] B3 · 1',
-      isRealFile: foundFile,
-      isDarkMode: isDark,
-      serverUrl: server,
+      componentName: hasRealCompName
+          ? selectedComp.name.trim()
+          : l10n.newFeatureMockComponent,
+      photoLabel: hasRealImage
+          ? _extractPhotoLabel(firstValidImage, l10n)
+          : l10n.newFeatureMockPhotoLabel,
+      imageCount: hasRealImage ? validImageCount : 1,
+      isRealComponent: hasRealCompName,
+      isRealImage: hasRealImage,
     );
   }
 
-  /// Default mock fallback when inventory is empty
+  /// Default localized mock fallback when inventory is empty.
   factory FeatureSampleData.fallback(AppLocalizations l10n) {
     return FeatureSampleData(
-      componentName: l10n.newFeatureMockResistor,
-      componentSubtitle: '0805 1% SMD',
-      cabinet: 1,
-      drawer: 'A1',
-      zone: 2,
+      componentName: l10n.newFeatureMockComponent,
+      photoLabel: l10n.newFeatureMockPhotoLabel,
+      imageCount: 1,
       isRealComponent: false,
-      fileName: l10n.newFeatureMockFile,
-      fileSubtitle: '1.2 MB',
-      linkedComponentName: 'Arduino Nano',
-      linkedComponentPosition: '[1] B3 · 1',
-      isRealFile: false,
-      isDarkMode: true,
-      serverUrl: 'https://192.168.1.100',
+      isRealImage: false,
     );
   }
 }
 
-/// Represents an individual feature presented in the walkthrough
+/// Represents an individual feature presented in the walkthrough.
 class AppFeature {
   final String id;
   final String Function(AppLocalizations l10n) category;
@@ -175,243 +133,275 @@ class AppFeature {
   });
 }
 
-/// Catalog of features organized by version
+/// Catalog of features organized by version.
 class FeaturesCatalog {
-  /// The current latest version that introduces new features
-  static const String currentCatalogVersion = '1.19.0';
+  /// The latest version that introduces walkthrough-worthy new features.
+  static const String currentCatalogVersion = '1.20.0';
 
-  /// List of features available for the current release
+  /// List of qualifying major discoverable features for the current release.
   static List<AppFeature> getFeatures() {
     return [
       AppFeature(
-        id: 'map_highlight_from_tile',
-        category: (l10n) => l10n.newFeatureMapCategory,
-        categoryIcon: Icons.map_outlined,
-        title: (l10n) => l10n.newFeatureMapTitle,
-        subtitle: (l10n) => l10n.newFeatureMapSubtitle,
-        visualBuilder: (context, sample) => _buildMapVisual(context, sample),
-        step1Icon: Icons.touch_app_outlined,
-        step1Text: (l10n) => l10n.newFeatureMapStep1,
-        step2Icon: Icons.center_focus_strong_outlined,
-        step2Text: (l10n) => l10n.newFeatureMapStep2,
-      ),
-      AppFeature(
-        id: 'files_view_item_link',
-        category: (l10n) => l10n.newFeatureFilesCategory,
-        categoryIcon: Icons.folder_open_outlined,
-        title: (l10n) => l10n.newFeatureFilesTitle,
-        subtitle: (l10n) => l10n.newFeatureFilesSubtitle,
-        visualBuilder: (context, sample) => _buildFilesVisual(context, sample),
-        step1Icon: Icons.mouse_outlined,
-        step1Text: (l10n) => l10n.newFeatureFilesStep1,
-        step2Icon: Icons.visibility_outlined,
-        step2Text: (l10n) => l10n.newFeatureFilesStep2,
-      ),
-      AppFeature(
-        id: 'settings_instant_autosave',
-        category: (l10n) => l10n.newFeatureSettingsCategory,
-        categoryIcon: Icons.tune_outlined,
-        title: (l10n) => l10n.newFeatureSettingsTitle,
-        subtitle: (l10n) => l10n.newFeatureSettingsSubtitle,
+        id: 'photo_crop_capture',
+        category: (l10n) => l10n.newFeatureCameraCropCategory,
+        categoryIcon: Icons.camera_alt_outlined,
+        title: (l10n) => l10n.newFeatureCameraCropTitle,
+        subtitle: (l10n) => l10n.newFeatureCameraCropSubtitle,
         visualBuilder: (context, sample) =>
-            _buildSettingsVisual(context, sample),
-        step1Icon: Icons.edit_note_outlined,
-        step1Text: (l10n) => l10n.newFeatureSettingsStep1,
-        step2Icon: Icons.save_alt_outlined,
-        step2Text: (l10n) => l10n.newFeatureSettingsStep2,
+            _buildCameraCropVisual(context, sample),
+        step1Icon: Icons.crop_free_rounded,
+        step1Text: (l10n) => l10n.newFeatureCameraCropStep1,
+        step2Icon: Icons.check_circle_outline_rounded,
+        step2Text: (l10n) => l10n.newFeatureCameraCropStep2,
+      ),
+      AppFeature(
+        id: 'photo_crop_existing',
+        category: (l10n) => l10n.newFeatureExistingCropCategory,
+        categoryIcon: Icons.crop_rounded,
+        title: (l10n) => l10n.newFeatureExistingCropTitle,
+        subtitle: (l10n) => l10n.newFeatureExistingCropSubtitle,
+        visualBuilder: (context, sample) =>
+            _buildExistingCropVisual(context, sample),
+        step1Icon: Icons.crop_rounded,
+        step1Text: (l10n) => l10n.newFeatureExistingCropStep1,
+        step2Icon: Icons.folder_open_outlined,
+        step2Text: (l10n) => l10n.newFeatureExistingCropStep2,
       ),
     ];
   }
 
-  static Widget _buildMapVisual(
-      BuildContext context, FeatureSampleData sample) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+  /// Slide 1 visual: camera crop editor with dimmed outer scrim, L-bracket
+  /// corner handles, and Retry / OK pills → crisp cropped component preview.
+  static Widget _buildCameraCropVisual(
+    BuildContext context,
+    FeatureSampleData sample,
+  ) {
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
 
-    final tileMock = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    final cropEditorCard = Container(
+      width: 152,
+      padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
-        color: cs.surfaceVariant.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.3)),
+        color: const Color(0xFF15181E),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
       ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Clickable position badge with pointer
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            decoration: BoxDecoration(
-              color: cs.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: cs.primary, width: 1.5),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.touch_app, size: 14, color: cs.primary),
-                const SizedBox(width: 3),
-                Text(
-                  '[${sample.cabinet}] ${sample.drawer} · ${sample.zone}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                    color: cs.primary,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              width: 138,
+              height: 82,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Stylized desk backdrop surrounding the centered component
+                  Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF2B3240),
+                          Color(0xFF1E2430),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  // Background clutter outside crop bounds
+                  Positioned(
+                    left: 8,
+                    top: 7,
+                    child: Container(
+                      width: 18,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 7,
+                    bottom: 8,
+                    child: Container(
+                      width: 16,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                  // Centered component subject inside the crop area
+                  Center(
+                    child: Container(
+                      width: 58,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: cs.primary.withValues(alpha: 0.7),
+                          width: 1,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.memory_rounded,
+                        size: 24,
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  // Dimmed outer crop scrim + L-bracket corner handles
+                  CustomPaint(
+                    painter: _MockCropOverlayPainter(
+                      normalizedCropRect:
+                          const Rect.fromLTRB(0.18, 0.15, 0.82, 0.85),
+                      accentColor: cs.primary,
+                      highlightBottomRight: true,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  sample.componentName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.white54, width: 1),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.replay, size: 10, color: Colors.white),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          l10n.retry,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(
-                  sample.componentSubtitle,
-                  style: TextStyle(fontSize: 10, color: theme.hintColor),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: cs.primary,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check, size: 10, color: cs.onPrimary),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          l10n.ok,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: cs.onPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
     );
 
-    final drawerMock = Container(
-      width: 105,
-      height: 75,
+    final croppedResultCard = Container(
+      width: 112,
+      padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1208),
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFFF9800), width: 3.5),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(6.5),
-        child: Column(
-          children: [
-            // Top zone
-            Expanded(
-              child: Container(
-                color: const Color(0xFF1E1208),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'L',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.orange,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(2.5),
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Color(0xFF5D4037),
-                      ),
-                      child: const Text(
-                        '1',
-                        style: TextStyle(
-                          fontSize: 8,
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // Middle target zone
-            Expanded(
-              child: Container(
-                color: const Color(0xFF3E2723),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'I',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.orange,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF9800),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        sample.drawer,
-                        style: const TextStyle(
-                          fontSize: 9,
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(2.5),
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Color(0xFFFF9800),
-                      ),
-                      child: Text(
-                        '${sample.zone}',
-                        style: const TextStyle(
-                          fontSize: 8,
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // Bottom non-target zone
-            Expanded(
-              child: Container(
-                color: const Color(0xFF1E1208),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: const Row(
-                  children: [
-                    Text(
-                      'V',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.orange,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+        border: Border.all(
+          color: cs.primary.withValues(alpha: 0.55),
+          width: 1.5,
         ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            children: [
+              Container(
+                width: 98,
+                height: 68,
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.memory_rounded,
+                  size: 36,
+                  color: cs.onPrimaryContainer,
+                ),
+              ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: cs.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check,
+                    size: 10,
+                    color: cs.onPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 98),
+            child: Text(
+              sample.componentName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
       ),
     );
 
@@ -420,68 +410,133 @@ class FeaturesCatalog {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          tileMock,
+          cropEditorCard,
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child:
-                Icon(Icons.arrow_forward_rounded, color: cs.primary, size: 24),
+            child: Icon(
+              Icons.arrow_forward_rounded,
+              color: cs.primary,
+              size: 24,
+            ),
           ),
-          drawerMock,
+          croppedResultCard,
         ],
       ),
     );
   }
 
-  static Widget _buildFilesVisual(
-      BuildContext context, FeatureSampleData sample) {
+  /// Slide 2 visual: existing component photo thumbnail with `Icons.crop`
+  /// action badge + Files context menu → cropped saved photo preview.
+  static Widget _buildExistingCropVisual(
+    BuildContext context,
+    FeatureSampleData sample,
+  ) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
-    final fileWithMenuMock = Column(
+    final existingPhotoTrigger = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Component editor / viewer thumbnail card with Crop icon badge
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
           decoration: BoxDecoration(
-            color: cs.surfaceVariant.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.3)),
+            color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(10),
+            border:
+                Border.all(color: cs.outlineVariant.withValues(alpha: 0.35)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                sample.fileSubtitle.toLowerCase().contains('foto') ||
-                        sample.fileName.endsWith('.png') ||
-                        sample.fileName.endsWith('.jpg')
-                    ? Icons.image
-                    : Icons.picture_as_pdf,
-                color: Colors.redAccent,
-                size: 22,
+              // Thumbnail with overlay Icons.crop button
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: cs.secondaryContainer.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.memory_rounded,
+                      size: 22,
+                      color: cs.onSecondaryContainer,
+                    ),
+                  ),
+                  Positioned(
+                    top: -4,
+                    right: -4,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: cs.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: cs.surface, width: 1.5),
+                      ),
+                      child: Icon(
+                        Icons.crop,
+                        size: 11,
+                        color: cs.onPrimary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 9),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 130),
+                constraints: const BoxConstraints(maxWidth: 116),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      sample.fileName,
+                      sample.componentName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 11,
+                        fontSize: 11.5,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
+                    const SizedBox(height: 1),
                     Text(
-                      sample.fileSubtitle,
-                      style: TextStyle(fontSize: 9, color: theme.hintColor),
+                      sample.photoLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        color: theme.hintColor,
+                      ),
                     ),
+                    if (sample.imageCount > 1) ...[
+                      const SizedBox(height: 2),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.photo_library_outlined,
+                            size: 10,
+                            color: cs.primary,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${sample.imageCount}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -489,20 +544,20 @@ class FeaturesCatalog {
           ),
         ),
         const SizedBox(height: 6),
-        // Context menu simulation
+        // Files tab context menu preview highlighting "Crop"
         Container(
-          width: 140,
+          width: 162,
           decoration: BoxDecoration(
             color: cs.surface,
             borderRadius: BorderRadius.circular(8),
             border:
-                Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
+                Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
+                color: Colors.black.withValues(alpha: 0.10),
                 blurRadius: 6,
                 offset: const Offset(0, 3),
-              )
+              ),
             ],
           ),
           child: Column(
@@ -518,18 +573,18 @@ class FeaturesCatalog {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.visibility,
-                        size: 13, color: cs.onPrimaryContainer),
+                    Icon(Icons.crop, size: 13, color: cs.onPrimaryContainer),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        l10n.newFeatureMockViewItem,
+                        l10n.cropAction,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                           color: cs.onPrimaryContainer,
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -540,13 +595,21 @@ class FeaturesCatalog {
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Row(
                   children: [
-                    Icon(Icons.share, size: 13, color: theme.hintColor),
+                    Icon(
+                      Icons.visibility_outlined,
+                      size: 12,
+                      color: theme.hintColor,
+                    ),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        l10n.shareFile,
-                        style: TextStyle(fontSize: 10, color: theme.hintColor),
+                        l10n.seeItem,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: theme.hintColor,
+                        ),
                       ),
                     ),
                   ],
@@ -558,64 +621,84 @@ class FeaturesCatalog {
       ],
     );
 
-    final itemDetailsMock = Container(
-      width: 135,
-      padding: const EdgeInsets.all(8),
+    final updatedResultCard = Container(
+      width: 112,
+      padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
-        color: cs.surfaceVariant.withValues(alpha: 0.5),
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
+        border: Border.all(
+          color: cs.primary.withValues(alpha: 0.55),
+          width: 1.5,
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.memory, size: 15, color: cs.primary),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  sample.linkedComponentName,
-                  style: const TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.bold),
-                  overflow: TextOverflow.ellipsis,
-                ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: SizedBox(
+              width: 98,
+              height: 66,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(
+                    color: const Color(0xFF1A1F28),
+                    alignment: Alignment.center,
+                    child: Container(
+                      width: 52,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(
+                        Icons.memory_rounded,
+                        size: 24,
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  CustomPaint(
+                    painter: _MockCropOverlayPainter(
+                      normalizedCropRect:
+                          const Rect.fromLTRB(0.16, 0.14, 0.84, 0.86),
+                      accentColor: cs.primary,
+                      highlightBottomRight: false,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            decoration: BoxDecoration(
-              color: cs.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              sample.linkedComponentPosition,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: cs.primary,
-              ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             decoration: BoxDecoration(
               color: cs.primary,
               borderRadius: BorderRadius.circular(6),
             ),
-            alignment: Alignment.center,
-            child: Text(
-              l10n.goToPosition,
-              style: TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.bold,
-                color: cs.onPrimary,
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.check, size: 11, color: cs.onPrimary),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    l10n.ok,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.bold,
+                      color: cs.onPrimary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -627,95 +710,128 @@ class FeaturesCatalog {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          fileWithMenuMock,
+          existingPhotoTrigger,
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child:
-                Icon(Icons.arrow_forward_rounded, color: cs.primary, size: 24),
+            child: Icon(
+              Icons.arrow_forward_rounded,
+              color: cs.primary,
+              size: 24,
+            ),
           ),
-          itemDetailsMock,
+          updatedResultCard,
         ],
       ),
     );
   }
+}
 
-  static Widget _buildSettingsVisual(
-      BuildContext context, FeatureSampleData sample) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+/// Lightweight custom painter mimicking `ImageCropScreen`'s dimmed outer scrim,
+/// rule-of-thirds grid, and crisp L-bracket corner handles.
+class _MockCropOverlayPainter extends CustomPainter {
+  final Rect normalizedCropRect;
+  final Color accentColor;
+  final bool highlightBottomRight;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: cs.surfaceVariant.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.dark_mode_outlined, size: 18, color: cs.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.themeDark,
-                  style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ),
-              Transform.scale(
-                scale: 0.8,
-                child: Switch(
-                  value: sample.isDarkMode,
-                  onChanged: null,
-                ),
-              ),
-            ],
-          ),
-          const Divider(height: 10),
-          Row(
-            children: [
-              Icon(Icons.sync, size: 18, color: cs.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.useRemoteServer,
-                  style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: Colors.green, width: 1),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.check_circle,
-                        size: 13, color: Colors.green),
-                    const SizedBox(width: 4),
-                    Text(
-                      l10n.newFeatureMockAutoSaved,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.green,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+  const _MockCropOverlayPainter({
+    required this.normalizedCropRect,
+    required this.accentColor,
+    required this.highlightBottomRight,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cropRect = Rect.fromLTRB(
+      normalizedCropRect.left * size.width,
+      normalizedCropRect.top * size.height,
+      normalizedCropRect.right * size.width,
+      normalizedCropRect.bottom * size.height,
     );
+
+    // Semi-transparent scrim outside crop bounds
+    final scrimPath = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRect(cropRect);
+    canvas.drawPath(
+      scrimPath,
+      Paint()..color = Colors.black.withValues(alpha: 0.56),
+    );
+
+    // Subtle rule-of-thirds grid
+    final gridPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.28)
+      ..strokeWidth = 0.7;
+    final thirdW = cropRect.width / 3.0;
+    final thirdH = cropRect.height / 3.0;
+    for (int i = 1; i <= 2; i++) {
+      final x = cropRect.left + thirdW * i;
+      canvas.drawLine(
+        Offset(x, cropRect.top),
+        Offset(x, cropRect.bottom),
+        gridPaint,
+      );
+      final y = cropRect.top + thirdH * i;
+      canvas.drawLine(
+        Offset(cropRect.left, y),
+        Offset(cropRect.right, y),
+        gridPaint,
+      );
+    }
+
+    // Crisp outer border
+    canvas.drawRect(
+      cropRect,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+
+    // L-bracket corner handles
+    final armLen = (cropRect.shortestSide * 0.24).clamp(8.0, 14.0);
+    final handlePaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.square;
+    final activeHandlePaint = Paint()
+      ..color = accentColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..strokeCap = StrokeCap.square;
+
+    void drawCorner(Offset corner, double dxSign, double dySign, bool active) {
+      final path = Path()
+        ..moveTo(corner.dx + dxSign * armLen, corner.dy)
+        ..lineTo(corner.dx, corner.dy)
+        ..lineTo(corner.dx, corner.dy + dySign * armLen);
+      canvas.drawPath(path, active ? activeHandlePaint : handlePaint);
+    }
+
+    drawCorner(cropRect.topLeft, 1, 1, false);
+    drawCorner(cropRect.topRight, -1, 1, false);
+    drawCorner(cropRect.bottomLeft, 1, -1, false);
+    drawCorner(cropRect.bottomRight, -1, -1, highlightBottomRight);
+
+    if (highlightBottomRight) {
+      canvas.drawCircle(
+        cropRect.bottomRight,
+        6.5,
+        Paint()..color = accentColor.withValues(alpha: 0.28),
+      );
+      canvas.drawCircle(
+        cropRect.bottomRight,
+        3.0,
+        Paint()..color = accentColor,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MockCropOverlayPainter oldDelegate) {
+    return oldDelegate.normalizedCropRect != normalizedCropRect ||
+        oldDelegate.accentColor != accentColor ||
+        oldDelegate.highlightBottomRight != highlightBottomRight;
   }
 }

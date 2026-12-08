@@ -16,7 +16,9 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
   bool _dontShowForNewVersions = false;
-  String _appVersion = '1.19.3';
+  bool _dontShowDirty = false;
+  bool _isDismissing = false;
+  String _appVersion = '1.20.0';
 
   @override
   void initState() {
@@ -29,7 +31,9 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
     final ver = await NewFeaturesService.getCurrentAppVersion();
     if (mounted) {
       setState(() {
-        _dontShowForNewVersions = dontShow;
+        if (!_dontShowDirty) {
+          _dontShowForNewVersions = dontShow;
+        }
         _appVersion = ver;
       });
     }
@@ -43,9 +47,18 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
   }
 
   Future<void> _dismissAndMarkSeen() async {
+    if (_isDismissing) return;
+    _isDismissing = true;
+    if (_dontShowDirty) {
+      await NewFeaturesService.setDontShowOnUpdate(_dontShowForNewVersions);
+    }
     await NewFeaturesService.markCurrentVersionSeen();
-    if (mounted) {
-      Navigator.of(context).pop();
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      _isDismissing = false;
     }
   }
 
@@ -80,58 +93,80 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
       );
     }).toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        centerTitle: false,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(l10n.newFeaturesTitle),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: cs.primaryContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                'v$_appVersion',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: cs.onPrimaryContainer,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          if (!_isDismissing) {
+            _isDismissing = true;
+            if (_dontShowDirty) {
+              NewFeaturesService.setDontShowOnUpdate(_dontShowForNewVersions);
+            }
+            NewFeaturesService.markCurrentVersionSeen();
+          }
+          return;
+        }
+        _dismissAndMarkSeen();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          centerTitle: false,
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  l10n.newFeaturesTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'v$_appVersion',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: cs.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton.icon(
+              key: const Key('new_features_skip_button'),
+              onPressed: _dismissAndMarkSeen,
+              icon: const Icon(Icons.close, size: 18),
+              label: Text(l10n.newFeaturesSkip),
             ),
+            const SizedBox(width: 8),
           ],
         ),
-        actions: [
-          TextButton.icon(
-            key: const Key('new_features_skip_button'),
-            onPressed: _dismissAndMarkSeen,
-            icon: const Icon(Icons.close, size: 18),
-            label: Text(l10n.newFeaturesSkip),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: PageView(
-                controller: _pageController,
-                onPageChanged: (page) {
-                  setState(() {
-                    _currentPage = page;
-                  });
-                },
-                children: pages,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: PageView(
+                  controller: _pageController,
+                  onPageChanged: (page) {
+                    setState(() {
+                      _currentPage = page;
+                    });
+                  },
+                  children: pages,
+                ),
               ),
-            ),
-            _buildBottomControls(context, pages.length),
-          ],
+              _buildBottomControls(context, pages.length),
+            ],
+          ),
         ),
       ),
     );
@@ -173,12 +208,16 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
                   children: [
                     Icon(categoryIcon, size: 14, color: cs.onPrimaryContainer),
                     const SizedBox(width: 6),
-                    Text(
-                      category,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: cs.onPrimaryContainer,
+                    Flexible(
+                      child: Text(
+                        category,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: cs.onPrimaryContainer,
+                        ),
                       ),
                     ),
                   ],
@@ -233,7 +272,7 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: cs.surfaceVariant.withValues(alpha: 0.35),
+                  color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: cs.outlineVariant.withValues(alpha: 0.3),
@@ -299,6 +338,7 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
             onTap: () {
               setState(() {
                 _dontShowForNewVersions = !_dontShowForNewVersions;
+                _dontShowDirty = true;
               });
               NewFeaturesService.setDontShowOnUpdate(_dontShowForNewVersions);
             },
@@ -314,6 +354,7 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
                     onChanged: (val) {
                       setState(() {
                         _dontShowForNewVersions = val ?? false;
+                        _dontShowDirty = true;
                       });
                       NewFeaturesService.setDontShowOnUpdate(
                           _dontShowForNewVersions);
@@ -333,68 +374,99 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
 
           // Forward / Back / Page Dots
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               // Back Button
-              if (_currentPage > 0)
-                OutlinedButton.icon(
-                  key: const Key('new_features_back_button'),
-                  onPressed: () {
-                    _pageController.previousPage(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
-                    );
-                  },
-                  icon: const Icon(Icons.arrow_back, size: 16),
-                  label: Text(l10n.newFeaturesBack),
-                )
-              else
-                const SizedBox(width: 85),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _currentPage > 0
+                      ? OutlinedButton.icon(
+                          key: const Key('new_features_back_button'),
+                          onPressed: () {
+                            _pageController.previousPage(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOut,
+                            );
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          ),
+                          icon: const Icon(Icons.arrow_back, size: 16),
+                          label: Text(
+                            l10n.newFeaturesBack,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
 
               // Page Dots Indicator
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(totalPages, (index) {
-                  final isActive = index == _currentPage;
-                  return GestureDetector(
-                    onTap: () {
-                      _pageController.animateToPage(
-                        index,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeInOut,
-                      );
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      width: isActive ? 22 : 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: isActive ? cs.primary : cs.outlineVariant,
-                        borderRadius: BorderRadius.circular(4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(totalPages, (index) {
+                    final isActive = index == _currentPage;
+                    return GestureDetector(
+                      onTap: () {
+                        _pageController.animateToPage(
+                          index,
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                        );
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        width: isActive ? 22 : 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: isActive ? cs.primary : cs.outlineVariant,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
+                ),
               ),
 
               // Forward / Done Button
-              FilledButton.icon(
-                key: const Key('new_features_next_done_button'),
-                onPressed: () {
-                  if (isLastPage) {
-                    _dismissAndMarkSeen();
-                  } else {
-                    _pageController.nextPage(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
-                    );
-                  }
-                },
-                icon: Icon(isLastPage ? Icons.check : Icons.arrow_forward,
-                    size: 16),
-                label: Text(
-                  isLastPage ? l10n.newFeaturesDone : l10n.newFeaturesNext,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton.icon(
+                    key: const Key('new_features_next_done_button'),
+                    onPressed: () {
+                      if (isLastPage) {
+                        _dismissAndMarkSeen();
+                      } else {
+                        _pageController.nextPage(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                        );
+                      }
+                    },
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
+                    icon: Icon(
+                      isLastPage ? Icons.check : Icons.arrow_forward,
+                      size: 16,
+                    ),
+                    label: Text(
+                      isLastPage ? l10n.newFeaturesDone : l10n.newFeaturesNext,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ),
               ),
             ],

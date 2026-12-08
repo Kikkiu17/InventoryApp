@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +12,7 @@ import 'screens/settings_screen.dart';
 import 'screens/inventory_list_screen.dart';
 import 'screens/files_screen.dart';
 import 'widgets/component_dialog.dart';
+import 'widgets/image_crop_screen.dart';
 import 'models/component.dart';
 import 'services/inventory_changes_service.dart';
 import 'l10n/app_localizations.dart';
@@ -33,6 +35,15 @@ class InventoryApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ds = context.watch<DataService>();
+    const pageTransitionsTheme = PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.windows: ZoomPageTransitionsBuilder(),
+        TargetPlatform.linux: ZoomPageTransitionsBuilder(),
+      },
+    );
     return MaterialApp(
       onGenerateTitle: (context) => context.l10n.appName,
       debugShowCheckedModeBanner: false,
@@ -49,11 +60,13 @@ class InventoryApp extends StatelessWidget {
         colorSchemeSeed: const Color(0xFF1565C0),
         useMaterial3: true,
         brightness: Brightness.light,
+        pageTransitionsTheme: pageTransitionsTheme,
       ),
       darkTheme: ThemeData(
         colorSchemeSeed: const Color(0xFF1565C0),
         useMaterial3: true,
         brightness: Brightness.dark,
+        pageTransitionsTheme: pageTransitionsTheme,
       ),
       home: MainShell(key: globalMainShellKey),
     );
@@ -93,12 +106,28 @@ class MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // Check for lost data from image_picker
     final picker = ImagePicker();
     final lostData = await picker.retrieveLostData();
-    if (!lostData.isEmpty && lostData.file != null) {
-      final List<String> images = List<String>.from(draft['images'] ?? []);
-      images.add(lostData.file!.path);
-      draft['images'] = images;
-      // Save again with new image
-      await prefs.setString('pending_component_draft', jsonEncode(draft));
+    if (!lostData.isEmpty) {
+      final recoveredFiles = lostData.files;
+      if (recoveredFiles != null && recoveredFiles.length > 1) {
+        final List<String> images = List<String>.from(draft['images'] ?? []);
+        images.addAll(recoveredFiles.map((f) => f.path));
+        draft['images'] = images;
+        await prefs.setString('pending_component_draft', jsonEncode(draft));
+      } else if (lostData.file != null) {
+        if (!mounted) return;
+        final confirmedPath = await captureAndCropPhoto(
+          context,
+          picker: picker,
+          initialPhotoPath: lostData.file!.path,
+        );
+        if (confirmedPath != null) {
+          final List<String> images = List<String>.from(draft['images'] ?? []);
+          images.add(confirmedPath);
+          draft['images'] = images;
+          // Save again with new image
+          await prefs.setString('pending_component_draft', jsonEncode(draft));
+        }
+      }
     }
 
     if (!mounted) return;

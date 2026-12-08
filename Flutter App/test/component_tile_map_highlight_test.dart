@@ -8,6 +8,8 @@ import 'package:inventario/models/component.dart';
 import 'package:inventario/models/search_result.dart';
 import 'package:inventario/screens/home_screen.dart';
 import 'package:inventario/services/data_service.dart';
+import 'package:inventario/services/features_catalog.dart';
+import 'package:inventario/services/new_features_service.dart';
 import 'package:inventario/widgets/cabinet_map_view.dart';
 import 'package:inventario/widgets/component_tile.dart';
 import 'package:inventario/widgets/global_search_delegate.dart';
@@ -35,7 +37,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    NewFeaturesService.isShowing = false;
+    SharedPreferences.setMockInitialValues({
+      NewFeaturesService.prefKeyLastSeenVersion:
+          FeaturesCatalog.currentCatalogVersion,
+    });
   });
 
   group('ComponentTile and Search Map Highlight Tests', () {

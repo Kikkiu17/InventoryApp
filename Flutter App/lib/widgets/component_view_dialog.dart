@@ -7,7 +7,193 @@ import '../l10n/app_localizations.dart';
 import '../models/component.dart';
 import '../models/settings.dart';
 import '../services/data_service.dart';
+import 'image_crop_screen.dart';
 import 'image_viewer.dart';
+
+/// Identifies where a component lives so in-place image cropping only persists
+/// to the active inventory or the shared buffer (never cross-inventory).
+enum CropPersistTarget { activeInventory, buffer, none }
+
+bool _isAbsolutePath(String path) {
+  return path.startsWith('/') || RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(path);
+}
+
+/// Determines whether [componentId] can safely persist an in-place cropped
+/// image via [DataService.uploadAttachment] + `updateComponent` /
+/// `updateBufferComponent`.
+///
+/// Cross-inventory items (`inventoryId` set to another inventory) always return
+/// [CropPersistTarget.none] so attachments are never uploaded into the wrong
+/// inventory.
+CropPersistTarget resolveCropPersistTarget(
+  DataService ds,
+  String componentId, {
+  String? inventoryId,
+}) {
+  final hasExplicitInv = inventoryId != null && inventoryId.isNotEmpty;
+  if (inventoryId == '_buffer_') {
+    return ds.bufferComponents.any((c) => c.id == componentId)
+        ? CropPersistTarget.buffer
+        : CropPersistTarget.none;
+  }
+  if (hasExplicitInv && inventoryId != ds.currentInventoryId) {
+    return CropPersistTarget.none;
+  }
+  if (ds.components.any((c) => c.id == componentId)) {
+    return CropPersistTarget.activeInventory;
+  }
+  if (!hasExplicitInv && ds.bufferComponents.any((c) => c.id == componentId)) {
+    return CropPersistTarget.buffer;
+  }
+  return CropPersistTarget.none;
+}
+
+/// Generates a clean image filename matching [ComponentDialog]'s upload
+/// convention (`<shortBase>_<index+1><ext>`).
+String buildCroppedImageFilename({
+  required String componentName,
+  required int imageIndex,
+  required String croppedPath,
+}) {
+  final extMatch = RegExp(r'\.[a-zA-Z0-9]+$').firstMatch(croppedPath);
+  final ext = extMatch != null ? extMatch.group(0)!.toLowerCase() : '.jpg';
+
+  final cleanComp = componentName
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+      .replaceAll(RegExp(r'_+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+
+  final shortBase = cleanComp.isNotEmpty
+      ? (cleanComp.length > 20
+          ? cleanComp.substring(0, 20).replaceAll(RegExp(r'_+$'), '')
+          : cleanComp)
+      : 'foto';
+
+  return '${shortBase}_${imageIndex + 1}$ext';
+}
+
+Future<void> _tryDeleteTempFile(String path) async {
+  try {
+    final f = File(path);
+    if (await f.exists()) {
+      await f.delete();
+    }
+  } catch (_) {}
+}
+
+/// Opens [cropExistingImage] for a component's pre-existing image and, if the
+/// user confirms an actual crop, uploads the cropped JPEG via [DataService] and
+/// persists the updated component (active inventory or buffer).
+///
+/// Returns the newly saved image reference (for [FullscreenImageViewer] to
+/// display immediately), or `null` if canceled, unmodified, not persistable, or
+/// failed.
+Future<String?> cropAndPersistComponentImage(
+  BuildContext context, {
+  required DataService dataService,
+  required Component component,
+  required int imageIndex,
+  required String imagePath,
+  String? inventoryId,
+}) async {
+  final target = resolveCropPersistTarget(
+    dataService,
+    component.id,
+    inventoryId: inventoryId,
+  );
+  if (target == CropPersistTarget.none) return null;
+
+  final effectiveInventoryId =
+      target == CropPersistTarget.buffer ? '_buffer_' : inventoryId;
+
+  final croppedPath = await cropExistingImage(
+    context,
+    imagePath: imagePath,
+    dataService: dataService,
+    inventoryId: effectiveInventoryId,
+  );
+  if (croppedPath == null) return null;
+
+  // Re-verify target after async crop in case active inventory changed mid-crop,
+  // and always re-read the latest component state so cropping multiple images
+  // within one FullscreenImageViewer session never clobbers earlier edits.
+  final currentTarget = resolveCropPersistTarget(
+    dataService,
+    component.id,
+    inventoryId: inventoryId,
+  );
+  if (currentTarget != target) {
+    await _tryDeleteTempFile(croppedPath);
+    return null;
+  }
+
+  final latestComp = target == CropPersistTarget.buffer
+      ? dataService.bufferComponents
+          .where((c) => c.id == component.id)
+          .firstOrNull
+      : dataService.components
+          .where((c) => c.id == component.id)
+          .firstOrNull;
+  if (latestComp == null) {
+    await _tryDeleteTempFile(croppedPath);
+    return null;
+  }
+
+  int targetIndex = imageIndex;
+  if (targetIndex < 0 ||
+      targetIndex >= latestComp.images.length ||
+      latestComp.images[targetIndex] != imagePath) {
+    targetIndex = latestComp.images.indexOf(imagePath);
+  }
+  if (targetIndex < 0 || targetIndex >= latestComp.images.length) {
+    await _tryDeleteTempFile(croppedPath);
+    return null;
+  }
+
+  final filename = buildCroppedImageFilename(
+    componentName: latestComp.name,
+    imageIndex: targetIndex,
+    croppedPath: croppedPath,
+  );
+
+  final uploadedName = await dataService.uploadAttachment(croppedPath, filename);
+  if (uploadedName == null || uploadedName.isEmpty) {
+    await _tryDeleteTempFile(croppedPath);
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.l10n.cropPhotoError)),
+      );
+    }
+    return null;
+  }
+
+  final updatedImages = List<String>.from(latestComp.images);
+  updatedImages[targetIndex] = uploadedName;
+  final updatedComp = latestComp.copyWith(images: updatedImages);
+
+  try {
+    if (target == CropPersistTarget.buffer) {
+      await dataService.updateBufferComponent(updatedComp);
+    } else {
+      await dataService.updateComponent(updatedComp);
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('${context.l10n.error}: $e')),
+      );
+    }
+    return null;
+  } finally {
+    if (uploadedName != croppedPath) {
+      await _tryDeleteTempFile(croppedPath);
+    }
+  }
+
+  return uploadedName;
+}
 
 class ComponentViewDialog extends StatelessWidget {
   final Component component;
@@ -31,11 +217,27 @@ class ComponentViewDialog extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final ds = Provider.of<DataService>(context);
 
-    // Get the latest component from the state in case it was updated (e.g. quantity changed)
-    final isCurrentInventory = inventoryId == null || inventoryId == ds.currentInventoryId;
-    final currentComp = isCurrentInventory
-        ? ds.components.firstWhere((c) => c.id == component.id, orElse: () => component)
-        : component;
+    // Get the latest component from the state in case it was updated (e.g. quantity or cropped image changed)
+    final persistTarget = resolveCropPersistTarget(
+      ds,
+      component.id,
+      inventoryId: inventoryId,
+    );
+    final Component currentComp;
+    if (persistTarget == CropPersistTarget.activeInventory) {
+      currentComp = ds.components
+          .firstWhere((c) => c.id == component.id, orElse: () => component);
+    } else if (persistTarget == CropPersistTarget.buffer) {
+      currentComp = ds.bufferComponents
+          .firstWhere((c) => c.id == component.id, orElse: () => component);
+    } else {
+      currentComp = component;
+    }
+    final effectiveViewerInventoryId =
+        persistTarget == CropPersistTarget.buffer ? '_buffer_' : inventoryId;
+    final persistInventoryId = persistTarget == CropPersistTarget.buffer
+        ? '_buffer_'
+        : (inventoryId ?? ds.currentInventoryId);
 
     return AlertDialog(
       title: Row(
@@ -171,14 +373,27 @@ class ComponentViewDialog extends StatelessWidget {
                       return Padding(
                         padding: const EdgeInsets.only(right: 8.0),
                         child: GestureDetector(
+                          key: ValueKey('component_view_image_$index'),
                           onTap: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => FullscreenImageViewer(
-                                  images: currentComp.images,
+                                builder: (viewerCtx) => FullscreenImageViewer(
+                                  images: List<String>.from(currentComp.images),
                                   initialIndex: index,
-                                  inventoryId: inventoryId,
+                                  inventoryId: effectiveViewerInventoryId,
+                                  onCropImage:
+                                      persistTarget != CropPersistTarget.none
+                                          ? (imgIndex, imgPath) =>
+                                              cropAndPersistComponentImage(
+                                                viewerCtx,
+                                                dataService: ds,
+                                                component: currentComp,
+                                                imageIndex: imgIndex,
+                                                imagePath: imgPath,
+                                                inventoryId: persistInventoryId,
+                                              )
+                                          : null,
                                 ),
                               ),
                             );
@@ -188,7 +403,11 @@ class ComponentViewDialog extends StatelessWidget {
                             child: SizedBox(
                               width: 100,
                               height: 100,
-                              child: _buildImageWidget(context, path),
+                              child: _buildImageWidget(
+                                context,
+                                path,
+                                effectiveViewerInventoryId,
+                              ),
                             ),
                           ),
                         ),
@@ -255,29 +474,45 @@ class ComponentViewDialog extends StatelessWidget {
     }
   }
 
-  Widget _buildImageWidget(BuildContext context, String imagePath) {
+  Widget _buildImageWidget(
+    BuildContext context,
+    String imagePath, [
+    String? effectiveInvId,
+  ]) {
     final ds = Provider.of<DataService>(context, listen: false);
-    if (imagePath.startsWith('/')) {
+    final invId = effectiveInvId ?? inventoryId;
+    if (_isAbsolutePath(imagePath)) {
       return Image.file(
         File(imagePath),
         fit: BoxFit.cover,
         errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
       );
-    } else if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+    } else if (imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://')) {
       return Image.network(
         imagePath,
         fit: BoxFit.cover,
         errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
       );
     } else {
+      final localPath = ds.getLocalAttachmentPathSync(imagePath, invId);
+      if (localPath.isNotEmpty) {
+        final localFile = File(localPath);
+        if (localFile.existsSync()) {
+          return Image.file(
+            localFile,
+            fit: BoxFit.cover,
+            errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
+          );
+        }
+      }
       if (ds.mode == StorageMode.remote && ds.serverConnected) {
         return Image.network(
-          ds.getAttachmentUrl(imagePath, inventoryId),
+          ds.getAttachmentUrl(imagePath, invId),
           fit: BoxFit.cover,
           errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
         );
       } else {
-        final localPath = ds.getLocalAttachmentPathSync(imagePath, inventoryId);
         return Image.file(
           File(localPath),
           fit: BoxFit.cover,

@@ -7,6 +7,7 @@ import '../models/component.dart';
 import '../models/settings.dart';
 import '../services/data_service.dart';
 import '../l10n/app_localizations.dart';
+import 'component_view_dialog.dart';
 import 'image_viewer.dart';
 
 class ComponentTile extends StatelessWidget {
@@ -152,13 +153,34 @@ class ComponentTile extends StatelessWidget {
                   // Image Thumbnail (if any)
                   if (component.images.isNotEmpty) ...[
                     GestureDetector(
+                      key: ValueKey('component_tile_image_${component.id}'),
                       onTap: () {
+                        final ds =
+                            Provider.of<DataService>(context, listen: false);
+                        final persistTarget =
+                            resolveCropPersistTarget(ds, component.id);
+                        final persistInventoryId =
+                            persistTarget == CropPersistTarget.buffer
+                                ? '_buffer_'
+                                : ds.currentInventoryId;
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => FullscreenImageViewer(
-                              images: component.images,
+                            builder: (viewerCtx) => FullscreenImageViewer(
+                              images: List<String>.from(component.images),
                               initialIndex: 0,
+                              onCropImage:
+                                  persistTarget != CropPersistTarget.none
+                                      ? (imgIndex, imgPath) =>
+                                          cropAndPersistComponentImage(
+                                            viewerCtx,
+                                            dataService: ds,
+                                            component: component,
+                                            imageIndex: imgIndex,
+                                            imagePath: imgPath,
+                                            inventoryId: persistInventoryId,
+                                          )
+                                      : null,
                             ),
                           ),
                         );
@@ -262,7 +284,8 @@ class ComponentTile extends StatelessWidget {
 
   Widget _buildImageWidget(BuildContext context, String imagePath) {
     final ds = Provider.of<DataService>(context, listen: false);
-    if (imagePath.startsWith('/')) {
+    if (imagePath.startsWith('/') ||
+        RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(imagePath)) {
       return Image.file(
         File(imagePath),
         fit: BoxFit.cover,
@@ -276,6 +299,17 @@ class ComponentTile extends StatelessWidget {
         errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
       );
     } else {
+      final localPath = ds.getLocalAttachmentPathSync(imagePath);
+      if (localPath.isNotEmpty) {
+        final localFile = File(localPath);
+        if (localFile.existsSync()) {
+          return Image.file(
+            localFile,
+            fit: BoxFit.cover,
+            errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
+          );
+        }
+      }
       if (ds.mode == StorageMode.remote && ds.serverConnected) {
         return Image.network(
           ds.getAttachmentUrl(imagePath),
@@ -283,7 +317,6 @@ class ComponentTile extends StatelessWidget {
           errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
         );
       } else {
-        final localPath = ds.getLocalAttachmentPathSync(imagePath);
         return Image.file(
           File(localPath),
           fit: BoxFit.cover,

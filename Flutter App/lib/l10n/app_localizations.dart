@@ -592,28 +592,27 @@ abstract class AppLocalizations {
   String get newFeaturesAutoShowTitle;
   String get newFeaturesAutoShowSubtitle;
 
-  String get newFeatureMapCategory;
-  String get newFeatureMapTitle;
-  String get newFeatureMapSubtitle;
-  String get newFeatureMapStep1;
-  String get newFeatureMapStep2;
+  String get newFeatureCameraCropCategory;
+  String get newFeatureCameraCropTitle;
+  String get newFeatureCameraCropSubtitle;
+  String get newFeatureCameraCropStep1;
+  String get newFeatureCameraCropStep2;
 
-  String get newFeatureFilesCategory;
-  String get newFeatureFilesTitle;
-  String get newFeatureFilesSubtitle;
-  String get newFeatureFilesStep1;
-  String get newFeatureFilesStep2;
+  String get newFeatureExistingCropCategory;
+  String get newFeatureExistingCropTitle;
+  String get newFeatureExistingCropSubtitle;
+  String get newFeatureExistingCropStep1;
+  String get newFeatureExistingCropStep2;
 
-  String get newFeatureSettingsCategory;
-  String get newFeatureSettingsTitle;
-  String get newFeatureSettingsSubtitle;
-  String get newFeatureSettingsStep1;
-  String get newFeatureSettingsStep2;
+  String get newFeatureMockComponent;
+  String get newFeatureMockPhotoLabel;
 
-  String get newFeatureMockResistor;
-  String get newFeatureMockFile;
-  String get newFeatureMockViewItem;
-  String get newFeatureMockAutoSaved;
+  // Photo Crop Screen
+  String get cropPhotoTitle;
+  String get cropPhotoHint;
+  String get resetCrop;
+  String get cropAction;
+  String get cropPhotoError;
 }
 
 

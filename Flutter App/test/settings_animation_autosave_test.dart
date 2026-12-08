@@ -6,6 +6,42 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:inventario/screens/settings_screen.dart';
 import 'package:inventario/services/data_service.dart';
 
+Widget _buildAndroidSettingsApp(DataService ds) {
+  return ChangeNotifierProvider<DataService>.value(
+    value: ds,
+    child: MaterialApp(
+      theme: ThemeData(
+        platform: TargetPlatform.android,
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          },
+        ),
+      ),
+      home: const SettingsScreen(),
+    ),
+  );
+}
+
+Future<dynamic> _sendBackGesture(
+  WidgetTester tester,
+  String method, [
+  Map<String, Object?>? arguments,
+]) async {
+  const codec = StandardMethodCodec();
+  final message = codec.encodeMethodCall(MethodCall(method, arguments));
+  ByteData? response;
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.backGesture.name,
+    message,
+    (ByteData? data) {
+      response = data;
+    },
+  );
+  if (response == null) return null;
+  return codec.decodeEnvelope(response!);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -15,17 +51,10 @@ void main() {
 
   group('Settings Animations and Android Back Gesture Tests', () {
     testWidgets(
-        'Entering a submenu animates and renders BackButton with no save button in AppBar',
+        'Entering a submenu uses MaterialPageRoute, animates, and renders BackButton with no save button in AppBar',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
       // Verify no save button on main screen
@@ -38,6 +67,9 @@ void main() {
       // Settle animation
       await tester.pumpAndSettle();
 
+      final route = ModalRoute.of(tester.element(find.text("Tema dell'app")));
+      expect(route, isA<MaterialPageRoute<void>>());
+
       // Inside submenu: Back button is present, but NO save button
       expect(find.byType(BackButton), findsOneWidget);
       expect(find.text('Salva impostazioni'), findsNothing);
@@ -45,17 +77,10 @@ void main() {
     });
 
     testWidgets(
-        'Predictive back gesture observer drives screen animation from left to right while underway',
+        'Left-edge Android predictive back gesture drives predictive back transition and pops cleanly',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
       // Enter "Aspetto" submenu
@@ -63,156 +88,118 @@ void main() {
       await tester.pumpAndSettle();
 
       final modalRoute = ModalRoute.of(
-              tester.element(find.text("Tema dell'app"))) as PageRoute;
+              tester.element(find.text("Tema dell'app"))) as PageRoute<dynamic>;
       expect(modalRoute.isCurrent, isTrue);
-
-      // Initial state: fully opened (animation at 1.0)
       expect(modalRoute.animation?.value, equals(1.0));
 
-      // Simulate Android PredictiveBackEvent start and progress
-      final startEvent = PredictiveBackEvent.fromMap({
-        'touchOffset': [10.0, 300.0],
+      final rectBefore = tester.getRect(find.byType(Scaffold).last);
+
+      // Start Android predictive back gesture from left edge
+      final handled = await _sendBackGesture(tester, 'startBackGesture', {
+        'touchOffset': <double>[10.0, 300.0],
         'progress': 0.0,
         'swipeEdge': 0, // left edge
-        'isButtonEvent': false,
       });
-
-      // Find the observer state
-      final observerFinder = find.byWidgetPredicate(
-        (w) => w.runtimeType.toString() == '_PredictiveBackObserverWidget',
-      );
-      expect(observerFinder, findsOneWidget);
-      final observerState =
-          tester.state(observerFinder) as WidgetsBindingObserver;
-
-      final handled = observerState.handleStartBackGesture(startEvent);
       expect(handled, isTrue);
+      await tester.pump();
 
-      // Simulate gesture underway: dragging 35% from left to right
-      final updateEvent1 = PredictiveBackEvent.fromMap({
-        'touchOffset': [120.0, 300.0],
+      expect(modalRoute.popGestureInProgress, isTrue);
+
+      // Drag 35% from left to right
+      await _sendBackGesture(tester, 'updateBackGestureProgress', {
+        'touchOffset': <double>[120.0, 300.0],
         'progress': 0.35,
         'swipeEdge': 0,
-        'isButtonEvent': false,
       });
-      observerState.handleUpdateBackGestureProgress(updateEvent1);
       await tester.pump();
-
-      // Route animation value should track progress (1 - 0.35 = 0.65)
       expect(modalRoute.animation?.value, closeTo(0.65, 0.05));
 
-      // Simulate gesture progressing further to 75%
-      final updateEvent2 = PredictiveBackEvent.fromMap({
-        'touchOffset': [260.0, 300.0],
-        'progress': 0.75,
+      // Drag further to 65%
+      await _sendBackGesture(tester, 'updateBackGestureProgress', {
+        'touchOffset': <double>[240.0, 320.0],
+        'progress': 0.65,
         'swipeEdge': 0,
-        'isButtonEvent': false,
       });
-      observerState.handleUpdateBackGestureProgress(updateEvent2);
       await tester.pump();
+      expect(modalRoute.animation?.value, closeTo(0.35, 0.05));
 
-      // Route animation value should be at 0.25 (screen shifted 75% to the right)
-      expect(modalRoute.animation?.value, closeTo(0.25, 0.05));
+      // Visual transition scales down and shifts right along with left-edge swipe
+      final rectDuring = tester.getRect(find.byType(Scaffold).last);
+      expect(rectDuring.width, lessThan(rectBefore.width));
+      expect(rectDuring.center.dx, greaterThan(rectBefore.center.dx));
 
       // Commit back gesture
-      observerState.handleCommitBackGesture();
-
-      // Verify animation does NOT jump back to upperBound (1.0), but continues smoothly towards 0.0
-      expect(modalRoute.animation?.value, closeTo(0.25, 0.05));
-      expect(modalRoute.animation?.value, isNot(greaterThan(0.3)));
-
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(modalRoute.animation?.value, lessThan(0.25));
-      expect(modalRoute.animation?.value, greaterThanOrEqualTo(0.0));
-
+      await _sendBackGesture(tester, 'commitBackGesture');
+      await tester.pump();
       await tester.pumpAndSettle();
 
-      // Returned to main menu
+      // Returned to main menu and Navigator userGestureInProgress is cleared
       expect(find.text('Server remoto'), findsOneWidget);
       expect(find.text('Aspetto'), findsOneWidget);
+      final navigator = Navigator.of(tester.element(find.text('Aspetto')));
+      expect(navigator.userGestureInProgress, isFalse);
+
+      // UI remains interactive
+      await tester.tap(find.text('Aspetto'));
+      await tester.pumpAndSettle();
+      expect(find.text("Tema dell'app"), findsOneWidget);
     });
 
     testWidgets(
-        'Predictive back gesture commit smoothly reverses from current progress without jumping to 1.0',
+        'Right-edge Android predictive back gesture follows right-to-left swipe direction and pops cleanly',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
-      // Enter "Aspetto" submenu
       await tester.tap(find.text('Aspetto'));
       await tester.pumpAndSettle();
 
       final modalRoute = ModalRoute.of(
-              tester.element(find.text("Tema dell'app"))) as PageRoute;
-      expect(modalRoute.isCurrent, isTrue);
-      expect(modalRoute.animation?.value, equals(1.0));
+              tester.element(find.text("Tema dell'app"))) as PageRoute<dynamic>;
+      final rectBefore = tester.getRect(find.byType(Scaffold).last);
 
-      final observerFinder = find.byWidgetPredicate(
-        (w) => w.runtimeType.toString() == '_PredictiveBackObserverWidget',
-      );
-      expect(observerFinder, findsOneWidget);
-      final observerState =
-          tester.state(observerFinder) as WidgetsBindingObserver;
-
-      final handled = observerState.handleStartBackGesture(PredictiveBackEvent.fromMap({
-        'touchOffset': [10.0, 300.0],
+      final handled = await _sendBackGesture(tester, 'startBackGesture', {
+        'touchOffset': <double>[790.0, 300.0],
         'progress': 0.0,
-        'swipeEdge': 0,
-        'isButtonEvent': false,
-      }));
+        'swipeEdge': 1, // right edge
+      });
       expect(handled, isTrue);
-
-      // Drag 60%
-      observerState.handleUpdateBackGestureProgress(PredictiveBackEvent.fromMap({
-        'touchOffset': [200.0, 300.0],
-        'progress': 0.60,
-        'swipeEdge': 0,
-        'isButtonEvent': false,
-      }));
       await tester.pump();
 
-      final progressBeforeCommit = modalRoute.animation!.value;
-      expect(progressBeforeCommit, closeTo(0.40, 0.05));
+      await _sendBackGesture(tester, 'updateBackGestureProgress', {
+        'touchOffset': <double>[420.0, 320.0],
+        'progress': 0.60,
+        'swipeEdge': 1,
+      });
+      await tester.pump();
 
-      // Commit gesture
-      observerState.handleCommitBackGesture();
+      expect(modalRoute.animation?.value, closeTo(0.40, 0.05));
 
-      // Immediately upon commit, the route animation must not jump to upperBound (1.0)
-      expect(modalRoute.animation!.value, equals(progressBeforeCommit));
-      expect(modalRoute.animation!.value, isNot(closeTo(1.0, 0.1)));
+      // Visual transition scales down and shifts LEFT for right-edge swipe
+      final rectDuring = tester.getRect(find.byType(Scaffold).last);
+      expect(rectDuring.width, lessThan(rectBefore.width));
+      expect(rectDuring.center.dx, lessThan(rectBefore.center.dx));
 
-      // Step forward by 40ms to verify reverse animation smoothly progresses towards 0.0
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(modalRoute.animation!.value, lessThan(progressBeforeCommit));
-      expect(modalRoute.animation!.value, greaterThanOrEqualTo(0.0));
-
-      // Settle remaining animation
+      await _sendBackGesture(tester, 'commitBackGesture');
+      await tester.pump();
       await tester.pumpAndSettle();
 
-      // Main menu should now be active
       expect(find.text('Server remoto'), findsOneWidget);
+      final navigator = Navigator.of(tester.element(find.text('Server remoto')));
+      expect(navigator.userGestureInProgress, isFalse);
+
+      // UI remains interactive
+      await tester.tap(find.text('Server remoto'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsOneWidget);
     });
 
     testWidgets(
         'Predictive back gesture can be canceled, restoring screen to full view',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
       // Enter "Aspetto" submenu
@@ -220,38 +207,155 @@ void main() {
       await tester.pumpAndSettle();
 
       final modalRoute = ModalRoute.of(
-              tester.element(find.text("Tema dell'app"))) as PageRoute;
+              tester.element(find.text("Tema dell'app"))) as PageRoute<dynamic>;
+      final rectBefore = tester.getRect(find.byType(Scaffold).last);
 
-      final observerFinder = find.byWidgetPredicate(
-        (w) => w.runtimeType.toString() == '_PredictiveBackObserverWidget',
-      );
-      final observerState =
-          tester.state(observerFinder) as WidgetsBindingObserver;
-
-      observerState.handleStartBackGesture(PredictiveBackEvent.fromMap({
-        'touchOffset': [10.0, 300.0],
+      final handled = await _sendBackGesture(tester, 'startBackGesture', {
+        'touchOffset': <double>[10.0, 300.0],
         'progress': 0.0,
         'swipeEdge': 0,
-        'isButtonEvent': false,
-      }));
-
-      observerState.handleUpdateBackGestureProgress(PredictiveBackEvent.fromMap({
-        'touchOffset': [80.0, 300.0],
-        'progress': 0.2,
-        'swipeEdge': 0,
-        'isButtonEvent': false,
-      }));
+      });
+      expect(handled, isTrue);
       await tester.pump();
 
-      expect(modalRoute.animation?.value, closeTo(0.8, 0.05));
+      await _sendBackGesture(tester, 'updateBackGestureProgress', {
+        'touchOffset': <double>[140.0, 300.0],
+        'progress': 0.3,
+        'swipeEdge': 0,
+      });
+      await tester.pump();
+
+      expect(modalRoute.animation?.value, closeTo(0.7, 0.05));
 
       // User cancels gesture
-      observerState.handleCancelBackGesture();
+      await _sendBackGesture(tester, 'cancelBackGesture');
+      await tester.pump();
       await tester.pumpAndSettle();
 
       // Restored back to full view inside "Aspetto"
       expect(modalRoute.animation?.value, equals(1.0));
       expect(find.text("Tema dell'app"), findsOneWidget);
+      final rectAfter = tester.getRect(find.byType(Scaffold).last);
+      expect(rectAfter.width, closeTo(rectBefore.width, 0.5));
+      final navigator =
+          Navigator.of(tester.element(find.text("Tema dell'app")));
+      expect(navigator.userGestureInProgress, isFalse);
+
+      // Submenu back button still works normally
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Server remoto'), findsOneWidget);
+    });
+
+    testWidgets(
+        'Android back button event (touchOffset null) does not start user gesture and pops cleanly',
+        (tester) async {
+      final ds = DataService();
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Aspetto'));
+      await tester.pumpAndSettle();
+
+      // OS back button sends touchOffset: null (isButtonEvent == true)
+      final handled = await _sendBackGesture(tester, 'startBackGesture', {
+        'touchOffset': null,
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      expect(handled, isFalse);
+
+      final nav = Navigator.of(tester.element(find.text("Tema dell'app")));
+      expect(nav.userGestureInProgress, isFalse);
+
+      // commitBackGesture without active observers delegates to handlePopRoute()
+      await _sendBackGesture(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.text('Server remoto'), findsOneWidget);
+      expect(nav.userGestureInProgress, isFalse);
+
+      // Can immediately interact with SettingsScreen again
+      await tester.tap(find.text('Server remoto'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsOneWidget);
+    });
+
+    testWidgets(
+        'Repeatedly entering Tag Tree, Generic Tags, and Properties and exiting via left/right back gestures does not freeze UI or redundantly save unmodified settings',
+        (tester) async {
+      final ds = DataService();
+      int dsNotifications = 0;
+      ds.addListener(() => dsNotifications++);
+
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
+      await tester.pumpAndSettle();
+
+      Future<void> scrollToAndTap(String label) async {
+        for (int i = 0; i < 20; i++) {
+          if (find.text(label).evaluate().isNotEmpty) {
+            break;
+          }
+          await tester.dragFrom(const Offset(10, 400), const Offset(0, -200));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      final gestures = [
+        ('Albero dei Tag', 0, <double>[10.0, 300.0], <double>[220.0, 300.0]),
+        (
+          'Tag Generici (Sfusi)',
+          1,
+          <double>[790.0, 300.0],
+          <double>[520.0, 300.0]
+        ),
+        (
+          'Proprietà con valore',
+          0,
+          <double>[10.0, 300.0],
+          <double>[260.0, 300.0]
+        ),
+      ];
+
+      for (final (submenuLabel, edge, startOffset, updateOffset) in gestures) {
+        await scrollToAndTap(submenuLabel);
+        expect(find.byType(BackButton), findsOneWidget);
+
+        final handled = await _sendBackGesture(tester, 'startBackGesture', {
+          'touchOffset': startOffset,
+          'progress': 0.0,
+          'swipeEdge': edge,
+        });
+        expect(handled, isTrue);
+        await tester.pump();
+
+        await _sendBackGesture(tester, 'updateBackGestureProgress', {
+          'touchOffset': updateOffset,
+          'progress': 0.55,
+          'swipeEdge': edge,
+        });
+        await tester.pump();
+
+        await _sendBackGesture(tester, 'commitBackGesture');
+        await tester.pump();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(BackButton), findsNothing);
+        final nav = Navigator.of(tester.element(find.byType(SettingsScreen)));
+        expect(nav.userGestureInProgress, isFalse);
+      }
+
+      // Unmodified visits must not trigger redundant DataService.updateSettings calls
+      expect(dsNotifications, equals(0));
+
+      // Final verification: can still open another submenu and return via AppBar BackButton
+      await scrollToAndTap('Proprietà con valore');
+      expect(find.byType(BackButton), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsNothing);
+      expect(dsNotifications, equals(0));
     });
   });
 
@@ -259,14 +363,7 @@ void main() {
     testWidgets('Adding generic tag auto-saves immediately to DataService',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
       // Scroll if needed and tap "Tag Generici (Sfusi)"
@@ -299,14 +396,7 @@ void main() {
     testWidgets('Adding special property auto-saves immediately to DataService',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
       // Scroll if needed and tap "Proprietà con valore"
@@ -343,14 +433,7 @@ void main() {
     testWidgets('Exiting submenu auto-saves changes to DataService',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
       // Scroll and tap generic tags
@@ -381,14 +464,7 @@ void main() {
         'Remote server menu has no save button and serverUrl is retained',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
       // Enter Remote server menu
@@ -409,14 +485,7 @@ void main() {
     testWidgets('App lifecycle change (closing/backgrounding) auto-saves settings',
         (tester) async {
       final ds = DataService();
-      await tester.pumpWidget(
-        ChangeNotifierProvider<DataService>.value(
-          value: ds,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_buildAndroidSettingsApp(ds));
       await tester.pumpAndSettle();
 
       // Scroll and tap generic tags

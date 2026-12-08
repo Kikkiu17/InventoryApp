@@ -1100,44 +1100,41 @@ class AppLocalizationsIt extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Mostra automaticamente la guida quando l\'app viene aggiornata';
 
   @override
-  String get newFeatureMapCategory => 'Mappa & Posizione';
+  String get newFeatureCameraCropCategory => 'Fotocamera & Ritaglio';
   @override
-  String get newFeatureMapTitle => 'Trova sulla mappa in un tocco';
+  String get newFeatureCameraCropTitle => 'Ritaglia subito dopo lo scatto';
   @override
-  String get newFeatureMapSubtitle => 'Tocca il riquadro della posizione per evidenziare subito cassetto e zona.';
+  String get newFeatureCameraCropSubtitle => 'Inquadra al meglio il componente trascinando angoli o bordi prima di salvare la foto.';
   @override
-  String get newFeatureMapStep1 => 'Tocca il riquadro con la posizione sulla tessera (es. A1 · 2)';
+  String get newFeatureCameraCropStep1 => 'Scatta una foto e trascina gli angoli o i bordi per ritagliare l\'area desiderata';
   @override
-  String get newFeatureMapStep2 => 'Il cassetto e la zona esatta si evidenziano in arancione sulla mappa';
+  String get newFeatureCameraCropStep2 => 'Tocca \'Riprova\' per scattare di nuovo oppure \'OK\' per confermare subito';
 
   @override
-  String get newFeatureFilesCategory => 'Gestione File';
+  String get newFeatureExistingCropCategory => 'Immagini Esistenti';
   @override
-  String get newFeatureFilesTitle => 'Vedi elemento direttamente dai file';
+  String get newFeatureExistingCropTitle => 'Ritaglia anche le immagini già salvate';
   @override
-  String get newFeatureFilesSubtitle => 'Apri la scheda dell\'elemento collegato con un clic destro o pressione prolungata.';
+  String get newFeatureExistingCropSubtitle => 'Migliora l\'inquadratura di qualsiasi foto esistente dall\'editor, dal visualizzatore o dalla pagina File.';
   @override
-  String get newFeatureFilesStep1 => 'Fai clic destro o tieni premuto su un file nella pagina File';
+  String get newFeatureExistingCropStep1 => 'Tocca il pulsante \'Ritaglia\' sulle miniature nell\'editor o nella vista a schermo intero';
   @override
-  String get newFeatureFilesStep2 => 'Scegli \'Vedi elemento\' per consultare dettagli e posizione';
+  String get newFeatureExistingCropStep2 => 'Nella pagina File, fai clic destro o tieni premuto su un\'immagine e scegli \'Ritaglia\'';
 
   @override
-  String get newFeatureSettingsCategory => 'Impostazioni';
+  String get newFeatureMockComponent => 'Resistore 10kΩ';
   @override
-  String get newFeatureSettingsTitle => 'Salvataggio immediato senza tasti';
-  @override
-  String get newFeatureSettingsSubtitle => 'Ogni preferenza o modifica si salva all\'istante senza dover confermare.';
-  @override
-  String get newFeatureSettingsStep1 => 'Modifica liberamente qualsiasi opzione nelle impostazioni';
-  @override
-  String get newFeatureSettingsStep2 => 'Torna indietro in qualsiasi momento: tutto è già salvato';
+  String get newFeatureMockPhotoLabel => 'Foto componente';
 
+  // Photo Crop Screen
   @override
-  String get newFeatureMockResistor => 'Resistore 10kΩ';
+  String get cropPhotoTitle => 'Ritaglia foto';
   @override
-  String get newFeatureMockFile => 'datasheet.pdf';
+  String get cropPhotoHint => 'Trascina gli angoli per ritagliare';
   @override
-  String get newFeatureMockViewItem => 'Vedi elemento';
+  String get resetCrop => 'Ripristina';
   @override
-  String get newFeatureMockAutoSaved => 'Salvataggio automatico';
+  String get cropAction => 'Ritaglia';
+  @override
+  String get cropPhotoError => 'Impossibile caricare l\'immagine per il ritaglio';
 }
