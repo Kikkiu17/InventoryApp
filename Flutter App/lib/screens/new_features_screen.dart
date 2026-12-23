@@ -18,7 +18,7 @@ class _NewFeaturesScreenState extends State<NewFeaturesScreen> {
   bool _dontShowForNewVersions = false;
   bool _dontShowDirty = false;
   bool _isDismissing = false;
-  String _appVersion = '1.20.0';
+  String _appVersion = '1.21.0';
 
   @override
   void initState() {

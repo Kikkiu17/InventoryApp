@@ -1110,31 +1110,18 @@ class AppLocalizationsFr extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Affiche automatiquement le guide lors de la mise à jour de l\'application';
 
   @override
-  String get newFeatureCameraCropCategory => 'Photo & Recadrage';
+  String get newFeatureHintsCategory => 'Indices intégrés';
   @override
-  String get newFeatureCameraCropTitle => 'Recadrez juste après la prise';
+  String get newFeatureHintsTitle => 'Indices guidés pour les nouveautés';
   @override
-  String get newFeatureCameraCropSubtitle => 'Cadrez précisément le composant en faisant glisser les coins ou les bords avant d\'enregistrer.';
+  String get newFeatureHintsSubtitle => 'Après chaque mise à jour, des flèches et encadrés ambre vous guident vers les actions ajoutées ou modifiées.';
   @override
-  String get newFeatureCameraCropStep1 => 'Prenez une photo et faites glisser les coins ou les bords pour cadrer le composant';
+  String get newFeatureHintsStep1 => 'Suivez les flèches ambre sur les boutons et touchez la bulle de défilement dans les fenêtres pour aller directement à la nouveauté.';
   @override
-  String get newFeatureCameraCropStep2 => 'Touchez \'Réessayer\' pour reprendre la photo, ou \'OK\' directement pour confirmer';
-
-  @override
-  String get newFeatureExistingCropCategory => 'Images Existantes';
-  @override
-  String get newFeatureExistingCropTitle => 'Recadrez vos images enregistrées';
-  @override
-  String get newFeatureExistingCropSubtitle => 'Ajustez n\'importe quelle photo enregistrée depuis l\'éditeur, la visionneuse ou l\'onglet Fichiers.';
-  @override
-  String get newFeatureExistingCropStep1 => 'Touchez le bouton \'Recadrer\' sur les miniatures de l\'éditeur ou en plein écran';
-  @override
-  String get newFeatureExistingCropStep2 => 'Dans Fichiers, faites un clic droit ou un appui long sur une image et choisissez \'Recadrer\'';
+  String get newFeatureHintsStep2 => 'Utilisez la fonction mise en évidence ou touchez × pour masquer l\'indice — désactivable dans Paramètres → À propos.';
 
   @override
   String get newFeatureMockComponent => 'Résistance 10kΩ';
-  @override
-  String get newFeatureMockPhotoLabel => 'Photo du composant';
 
   // Photo Crop Screen
   @override

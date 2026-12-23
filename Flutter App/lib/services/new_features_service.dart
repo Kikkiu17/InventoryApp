@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../screens/new_features_screen.dart';
+import 'feature_hints_service.dart';
 import 'features_catalog.dart';
 import 'update_service.dart';
 
@@ -18,9 +19,11 @@ class NewFeaturesService {
   /// Whether the screen is currently open
   static bool isShowing = false;
 
-  /// Loads initial preferences into reactive notifier
+  /// Loads initial preferences into reactive notifier and syncs contextual
+  /// feature hints for the current catalog.
   static Future<void> initPreferences() async {
     await isDontShowOnUpdateEnabled();
+    await FeatureHintsService.syncForCurrentCatalog();
   }
 
   /// Whether the user opted out of showing new features screen on updates
@@ -38,10 +41,14 @@ class NewFeaturesService {
   /// Sets or clears the opt-out preference for showing on updates
   static Future<void> setDontShowOnUpdate(bool value) async {
     isAutoShowDisabledNotifier.value = value;
+    if (value) {
+      FeatureHintsService.clearActiveHintsForOptOut();
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(prefKeyDontShowOnUpdate, value);
     } catch (_) {}
+    await FeatureHintsService.handleAutoShowOptOutChanged(value);
   }
 
   /// Gets the last version for which new features were seen or dismissed
@@ -82,9 +89,9 @@ class NewFeaturesService {
     if (versionOverride != null) return versionOverride!;
     try {
       final info = await PackageInfo.fromPlatform();
-      return info.version.isNotEmpty ? info.version : '1.20.0';
+      return info.version.isNotEmpty ? info.version : '1.21.0';
     } catch (_) {
-      return '1.20.0';
+      return '1.21.0';
     }
   }
 
@@ -112,7 +119,10 @@ class NewFeaturesService {
   }
 
   /// Automatically prompts the new features screen on app startup if applicable
+  /// and keeps contextual feature hints synced even after the welcome screen
+  /// has been dismissed.
   static Future<void> checkAndPrompt(BuildContext context) async {
+    await FeatureHintsService.syncForCurrentCatalog();
     if (isShowing) return;
     final should = await shouldShow();
     if (should && context.mounted) {

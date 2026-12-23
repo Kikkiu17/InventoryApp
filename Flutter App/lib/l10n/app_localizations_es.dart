@@ -1101,31 +1101,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Muestra automáticamente la guía al actualizar la app';
 
   @override
-  String get newFeatureCameraCropCategory => 'Cámara y Recorte';
+  String get newFeatureHintsCategory => 'Guía in-app';
   @override
-  String get newFeatureCameraCropTitle => 'Recorta justo al hacer la foto';
+  String get newFeatureHintsTitle => 'Indicadores guiados para novedades';
   @override
-  String get newFeatureCameraCropSubtitle => 'Encuadra mejor el componente arrastrando las esquinas o los bordes antes de guardar la foto.';
+  String get newFeatureHintsSubtitle => 'Tras cada actualización, flechas y marcos ámbar te guían a las acciones nuevas o modificadas.';
   @override
-  String get newFeatureCameraCropStep1 => 'Haz una foto y arrastra las esquinas o los bordes para encuadrar el componente';
+  String get newFeatureHintsStep1 => 'Sigue las flechas ámbar en los botones y toca la píldora de desplazamiento en los diálogos para ir directo a la novedad.';
   @override
-  String get newFeatureCameraCropStep2 => 'Toca \'Reintentar\' para repetir la foto o \'Aceptar\' directamente para confirmarla';
-
-  @override
-  String get newFeatureExistingCropCategory => 'Imágenes Existentes';
-  @override
-  String get newFeatureExistingCropTitle => 'Recorta imágenes ya guardadas';
-  @override
-  String get newFeatureExistingCropSubtitle => 'Mejora el encuadre de cualquier foto guardada desde el editor, el visor o la pestaña Archivos.';
-  @override
-  String get newFeatureExistingCropStep1 => 'Toca el botón \'Recortar\' en las miniaturas del editor o en el visor a pantalla completa';
-  @override
-  String get newFeatureExistingCropStep2 => 'En Archivos, haz clic derecho o mantén pulsada una imagen y elige \'Recortar\'';
+  String get newFeatureHintsStep2 => 'Usa la función resaltada o toca × para cerrar el aviso; puedes desactivarlos en Ajustes → Acerca de.';
 
   @override
   String get newFeatureMockComponent => 'Resistencia 10kΩ';
-  @override
-  String get newFeatureMockPhotoLabel => 'Foto del componente';
 
   // Photo Crop Screen
   @override

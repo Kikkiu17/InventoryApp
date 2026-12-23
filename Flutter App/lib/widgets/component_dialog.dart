@@ -7,8 +7,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/component.dart';
+import '../models/feature_hint.dart';
 import '../models/settings.dart';
 import '../services/data_service.dart';
+import '../services/feature_hints_service.dart';
+import 'feature_hint_widgets.dart';
 import 'image_viewer.dart';
 import 'image_crop_screen.dart';
 import 'drawer_picker_dialog.dart';
@@ -53,6 +56,8 @@ class _ComponentDialogState extends State<ComponentDialog> {
       (widget.existing?.bagName != null && !widget.isDuplicate);
 
   final _formKey = GlobalKey<FormState>();
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _photoCropHintKey = GlobalKey();
   late TextEditingController _nameCtrl;
   late TextEditingController _descCtrl;
   late TextEditingController _qtyCtrl;
@@ -90,6 +95,11 @@ class _ComponentDialogState extends State<ComponentDialog> {
     int index,
     String imagePath,
   ) async {
+    if (FeatureHintsService.activeHintIds.contains(
+      FeatureHintIds.photoCropExisting,
+    )) {
+      FeatureHintsService.completeHint(FeatureHintIds.photoCropExisting);
+    }
     final ds = Provider.of<DataService>(context, listen: false);
     final croppedPath = await cropExistingImage(
       cropContext,
@@ -333,6 +343,7 @@ class _ComponentDialogState extends State<ComponentDialog> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _colCtrl.removeListener(_onDrawerCoordinatesChanged);
     _rowCtrl.removeListener(_onDrawerCoordinatesChanged);
     _nameCtrl.dispose();
@@ -456,15 +467,21 @@ class _ComponentDialogState extends State<ComponentDialog> {
             ),
         ],
       ),
-      scrollable: true,
       content: SizedBox(
         width: double.maxFinite,
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        child: FeatureHintScrollGuide(
+          targetId: FeatureHintTargetIds.componentDialogPhotoCrop,
+          targetKey: _photoCropHintKey,
+          scrollController: _scrollController,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               TextFormField(
                 controller: _nameCtrl,
                 textInputAction: TextInputAction.next,
@@ -1163,233 +1180,272 @@ class _ComponentDialogState extends State<ComponentDialog> {
                 ],
               ),
               const SizedBox(height: 16),
-              Text(l10n.imagesSectionTitle,
-                  style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 8),
-              if (_images.isNotEmpty) ...[
-                SizedBox(
-                  height: 96,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: _images.asMap().entries.map((entry) {
-                        final index = entry.key;
-                        final path = entry.value;
-                        final isCroppingThis = _croppingImageIndex == index;
-                        final isBusy = _croppingImageIndex != null || _isSaving;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8.0),
-                          child: SizedBox(
-                            width: 88,
-                            height: 88,
-                            child: Stack(
-                              children: [
-                                Positioned.fill(
-                                  child: GestureDetector(
-                                    key: ValueKey(
-                                        'component_dialog_image_$index'),
-                                    onTap: isBusy
-                                        ? null
-                                        : () {
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (viewerCtx) =>
-                                                    FullscreenImageViewer(
-                                                  images:
-                                                      List<String>.from(_images),
-                                                  initialIndex: index,
-                                                  inventoryId:
-                                                      _imageInventoryId,
-                                                  onCropImage:
-                                                      (imgIndex, imgPath) =>
-                                                          _cropImageAt(
-                                                    viewerCtx,
-                                                    imgIndex,
-                                                    imgPath,
+              FeatureHintSpotlight(
+                key: _photoCropHintKey,
+                targetId: FeatureHintTargetIds.componentDialogPhotoCrop,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.imagesSectionTitle,
+                          style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      if (_images.isNotEmpty) ...[
+                        SizedBox(
+                          height: 96,
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: _images.asMap().entries.map((entry) {
+                                final index = entry.key;
+                                final path = entry.value;
+                                final isCroppingThis =
+                                    _croppingImageIndex == index;
+                                final isBusy =
+                                    _croppingImageIndex != null || _isSaving;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 8.0),
+                                  child: SizedBox(
+                                    width: 88,
+                                    height: 88,
+                                    child: Stack(
+                                      children: [
+                                        Positioned.fill(
+                                          child: GestureDetector(
+                                            key: ValueKey(
+                                                'component_dialog_image_$index'),
+                                            onTap: isBusy
+                                                ? null
+                                                : () {
+                                                    Navigator.push(
+                                                      context,
+                                                      MaterialPageRoute(
+                                                        builder: (viewerCtx) =>
+                                                            FullscreenImageViewer(
+                                                          images:
+                                                              List<String>.from(
+                                                                  _images),
+                                                          initialIndex: index,
+                                                          inventoryId:
+                                                              _imageInventoryId,
+                                                          onCropImage: (imgIndex,
+                                                                  imgPath) =>
+                                                              _cropImageAt(
+                                                            viewerCtx,
+                                                            imgIndex,
+                                                            imgPath,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              child: _buildImageWidget(
+                                                  context, path),
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          top: 3,
+                                          left: 3,
+                                          child: Tooltip(
+                                            message: l10n.cropAction,
+                                            child: Material(
+                                              color: Colors.black54,
+                                              shape: const CircleBorder(),
+                                              clipBehavior: Clip.antiAlias,
+                                              child: InkWell(
+                                                key: ValueKey(
+                                                    'component_dialog_crop_image_$index'),
+                                                onTap: isBusy
+                                                    ? null
+                                                    : () => _cropThumbnailImage(
+                                                        index),
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.all(4),
+                                                  child: isCroppingThis
+                                                      ? const SizedBox(
+                                                          width: 15,
+                                                          height: 15,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color: Colors.white,
+                                                          ),
+                                                        )
+                                                      : const Icon(
+                                                          Icons.crop,
+                                                          color: Colors.white,
+                                                          size: 15,
+                                                        ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          top: 3,
+                                          right: 3,
+                                          child: Tooltip(
+                                            message: l10n.delete,
+                                            child: Material(
+                                              color: Colors.black54,
+                                              shape: const CircleBorder(),
+                                              clipBehavior: Clip.antiAlias,
+                                              child: InkWell(
+                                                key: ValueKey(
+                                                    'component_dialog_delete_image_$index'),
+                                                onTap: isBusy
+                                                    ? null
+                                                    : () {
+                                                        setState(() {
+                                                          _images
+                                                              .removeAt(index);
+                                                        });
+                                                      },
+                                                child: const Padding(
+                                                  padding: EdgeInsets.all(4),
+                                                  child: Icon(
+                                                    Icons.delete,
+                                                    color: Colors.white,
+                                                    size: 15,
                                                   ),
                                                 ),
                                               ),
-                                            );
-                                          },
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: _buildImageWidget(context, path),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 3,
-                                  left: 3,
-                                  child: Tooltip(
-                                    message: l10n.cropAction,
-                                    child: Material(
-                                      color: Colors.black54,
-                                      shape: const CircleBorder(),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: InkWell(
-                                        key: ValueKey(
-                                            'component_dialog_crop_image_$index'),
-                                        onTap: isBusy
-                                            ? null
-                                            : () => _cropThumbnailImage(index),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(4),
-                                          child: isCroppingThis
-                                              ? const SizedBox(
-                                                  width: 15,
-                                                  height: 15,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                    strokeWidth: 2,
-                                                    color: Colors.white,
-                                                  ),
-                                                )
-                                              : const Icon(
-                                                  Icons.crop,
-                                                  color: Colors.white,
-                                                  size: 15,
+                                            ),
+                                          ),
+                                        ),
+                                        if (index == 0)
+                                          Positioned(
+                                            bottom: 3,
+                                            left: 3,
+                                            right: 3,
+                                            child: Align(
+                                              alignment: Alignment.bottomLeft,
+                                              child: Container(
+                                                key: const ValueKey(
+                                                    'component_dialog_icon_badge'),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 4,
+                                                        vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .primaryContainer,
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
                                                 ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 3,
-                                  right: 3,
-                                  child: Tooltip(
-                                    message: l10n.delete,
-                                    child: Material(
-                                      color: Colors.black54,
-                                      shape: const CircleBorder(),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: InkWell(
-                                        key: ValueKey(
-                                            'component_dialog_delete_image_$index'),
-                                        onTap: isBusy
-                                            ? null
-                                            : () {
-                                                setState(() {
-                                                  _images.removeAt(index);
-                                                });
-                                              },
-                                        child: const Padding(
-                                          padding: EdgeInsets.all(4),
-                                          child: Icon(
-                                            Icons.delete,
-                                            color: Colors.white,
-                                            size: 15,
+                                                child: Text(
+                                                  l10n.iconBadge,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 8,
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .onPrimaryContainer,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                      ),
+                                      ],
                                     ),
                                   ),
-                                ),
-                                if (index == 0)
-                                  Positioned(
-                                    bottom: 3,
-                                    left: 3,
-                                    right: 3,
-                                    child: Align(
-                                      alignment: Alignment.bottomLeft,
-                                      child: Container(
-                                        key: const ValueKey(
-                                            'component_dialog_icon_badge'),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 4, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primaryContainer,
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                        ),
-                                        child: Text(
-                                          l10n.iconBadge,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 8,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onPrimaryContainer,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                                );
+                              }).toList(),
                             ),
                           ),
-                        );
-                      }).toList(),
-                    ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      TextButton.icon(
+                        key: const ValueKey('component_dialog_add_photo_button'),
+                        onPressed: (_isSaving || _croppingImageIndex != null)
+                            ? null
+                            : () async {
+                                FocusScope.of(context).unfocus();
+                                await _saveDraft();
+                                if (!context.mounted) return;
+                                final source =
+                                    await showModalBottomSheet<ImageSource>(
+                                  context: context,
+                                  builder: (ctx) => SafeArea(
+                                    child: Wrap(
+                                      children: [
+                                        ListTile(
+                                          key: const ValueKey(
+                                              'component_dialog_camera_option'),
+                                          leading: const Icon(Icons.camera_alt),
+                                          title: Text(l10n.takePhotoNow),
+                                          onTap: () => Navigator.pop(
+                                              ctx, ImageSource.camera),
+                                        ),
+                                        ListTile(
+                                          leading:
+                                              const Icon(Icons.photo_library),
+                                          title: Text(l10n.chooseFromGallery),
+                                          onTap: () => Navigator.pop(
+                                              ctx, ImageSource.gallery),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+
+                                if (source == null) return;
+                                final picker = ImagePicker();
+
+                                if (source == ImageSource.camera) {
+                                  if (FeatureHintsService.activeHintIds
+                                      .contains(
+                                    FeatureHintIds.photoCropCapture,
+                                  )) {
+                                    FeatureHintsService.completeHint(
+                                      FeatureHintIds.photoCropCapture,
+                                    );
+                                  }
+                                  if (!context.mounted) return;
+                                  final photoPath = await captureAndCropPhoto(
+                                    context,
+                                    picker: picker,
+                                  );
+                                  if (photoPath != null && mounted) {
+                                    setState(() {
+                                      _images.add(photoPath);
+                                    });
+                                  }
+                                } else {
+                                  final photos = await picker.pickMultiImage(
+                                    imageQuality: 80,
+                                    maxWidth: 1920,
+                                    maxHeight: 1920,
+                                  );
+                                  if (photos.isNotEmpty && mounted) {
+                                    setState(() {
+                                      _images.addAll(photos.map((p) => p.path));
+                                    });
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.add_a_photo_outlined),
+                        label: Text(l10n.addPhoto),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-              ],
-              TextButton.icon(
-                onPressed: (_isSaving || _croppingImageIndex != null)
-                    ? null
-                    : () async {
-                        FocusScope.of(context).unfocus();
-                        await _saveDraft();
-                        if (!context.mounted) return;
-                        final source = await showModalBottomSheet<ImageSource>(
-                          context: context,
-                          builder: (ctx) => SafeArea(
-                            child: Wrap(
-                              children: [
-                                ListTile(
-                                  leading: const Icon(Icons.camera_alt),
-                                  title: Text(l10n.takePhotoNow),
-                                  onTap: () =>
-                                      Navigator.pop(ctx, ImageSource.camera),
-                                ),
-                                ListTile(
-                                  leading: const Icon(Icons.photo_library),
-                                  title: Text(l10n.chooseFromGallery),
-                                  onTap: () =>
-                                      Navigator.pop(ctx, ImageSource.gallery),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-
-                        if (source == null) return;
-                        final picker = ImagePicker();
-
-                        if (source == ImageSource.camera) {
-                          if (!context.mounted) return;
-                          final photoPath = await captureAndCropPhoto(
-                            context,
-                            picker: picker,
-                          );
-                          if (photoPath != null && mounted) {
-                            setState(() {
-                              _images.add(photoPath);
-                            });
-                          }
-                        } else {
-                          final photos = await picker.pickMultiImage(
-                            imageQuality: 80,
-                            maxWidth: 1920,
-                            maxHeight: 1920,
-                          );
-                          if (photos.isNotEmpty && mounted) {
-                            setState(() {
-                              _images.addAll(photos.map((p) => p.path));
-                            });
-                          }
-                        }
-                      },
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: Text(l10n.addPhoto),
               ),
             ],
+          ),
+        ),
           ),
         ),
       ),

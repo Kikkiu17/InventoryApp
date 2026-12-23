@@ -429,6 +429,7 @@ class InventoryChangesService {
 
       await showDialog<void>(
         context: context,
+        useSafeArea: false,
         builder: (dialogCtx) {
           final l10n = dialogCtx.l10n;
           final theme = Theme.of(dialogCtx);
@@ -436,270 +437,301 @@ class InventoryChangesService {
 
           return StatefulBuilder(
             builder: (ctx, setDialogState) {
-              return AlertDialog(
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20)),
-                titlePadding: const EdgeInsets.fromLTRB(20, 20, 16, 12),
-                contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                title: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(Icons.published_with_changes,
-                          color: cs.onPrimaryContainer, size: 24),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            customTitle ?? l10n.whatsNewTitle,
-                            style: theme.textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            customSubtitle ?? l10n.whatsNewSubtitle,
-                            style: theme.textTheme.bodySmall
-                                ?.copyWith(color: cs.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      tooltip: l10n.close,
-                      onPressed: () async {
-                        if (updateBaseline) {
-                          await setDontShowPopup(dontShowAgain);
-                          await saveCurrentAsBaseline(ds);
-                          changesNotifier.value = null;
-                        }
-                        if (dialogCtx.mounted) {
-                          Navigator.pop(dialogCtx);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              content: SizedBox(
-                width: 480,
-                child: SingleChildScrollView(
+              Future<void> closeDialog() async {
+                if (updateBaseline) {
+                  await setDontShowPopup(dontShowAgain);
+                  await saveCurrentAsBaseline(ds);
+                  changesNotifier.value = null;
+                }
+                if (dialogCtx.mounted) {
+                  Navigator.pop(dialogCtx);
+                }
+              }
+
+              return Dialog.fullscreen(
+                backgroundColor: cs.surface,
+                child: SafeArea(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SizedBox(height: 8),
-                      // List of changes separate for each inventory
-                      ...report.inventoryIdsWithChanges.map((invId) {
-                        final changes = report.changesByInventory[invId] ?? [];
-                        final invName = report.inventoryNames[invId] ?? invId;
-                        final isBuffer = invId == '_buffer_';
-
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainerHighest
-                                .withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                                color: cs.outlineVariant.withValues(alpha: 0.4)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Inventory Section Header
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: cs.surfaceContainerHighest
-                                      .withValues(alpha: 0.6),
-                                  borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(13)),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      isBuffer
-                                          ? Icons.shopping_bag_outlined
-                                          : Icons.folder_outlined,
-                                      size: 18,
-                                      color: isBuffer
-                                          ? cs.secondary
-                                          : cs.primary,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        invName,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                          color: cs.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: isBuffer
-                                            ? cs.secondaryContainer
-                                            : cs.primaryContainer,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        l10n.whatsNewChangesCount(changes.length),
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: isBuffer
-                                              ? cs.onSecondaryContainer
-                                              : cs.onPrimaryContainer,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                      // Top header bar
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: cs.primaryContainer,
+                                borderRadius: BorderRadius.circular(12),
                               ),
-
-                              // Components changes in this inventory
-                              ListView.separated(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: changes.length,
-                                separatorBuilder: (_, __) => Divider(
-                                  height: 1,
-                                  indent: 14,
-                                  endIndent: 14,
-                                  color: cs.outlineVariant.withValues(alpha: 0.3),
-                                ),
-                                itemBuilder: (ctx2, idx) {
-                                  final change = changes[idx];
-                                  return _buildChangeTile(
-                                    ctx2,
-                                    change,
-                                    l10n,
-                                    cs,
-                                    onTap: () {
-                                      if (!updateBaseline) {
-                                        showDialog(
-                                          context: dialogCtx,
-                                          builder: (ctx) => ComponentViewDialog(
-                                            component: change.component,
-                                            settings: ds.settings,
-                                            inventoryId: change.inventoryId == '_buffer_' ? null : change.inventoryId,
-                                          ),
-                                        );
-                                      } else {
-                                        Navigator.pop(dialogCtx);
-                                        navigateToComponentChange(
-                                            context, ds, change);
-                                      }
-                                    },
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                if (updateBaseline)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () {
-                            setDialogState(() {
-                              dontShowAgain = !dontShowAgain;
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 4, horizontal: 2),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: Checkbox(
-                                    value: dontShowAgain,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    visualDensity: VisualDensity.compact,
-                                    onChanged: (val) {
-                                      setDialogState(() {
-                                        dontShowAgain = val ?? false;
-                                      });
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    l10n.whatsNewDontShowAgain,
-                                    style: const TextStyle(fontSize: 12.5),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
+                              child: Icon(Icons.published_with_changes,
+                                  color: cs.onPrimaryContainer, size: 24),
                             ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    customTitle ?? l10n.whatsNewTitle,
+                                    style: theme.textTheme.titleLarge
+                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                  ),
+                                  Text(
+                                    customSubtitle ?? l10n.whatsNewSubtitle,
+                                    style: theme.textTheme.bodySmall
+                                        ?.copyWith(color: cs.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close),
+                              tooltip: l10n.close,
+                              onPressed: closeDialog,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: cs.outlineVariant.withValues(alpha: 0.4),
+                      ),
+
+                      // Scrollable fullscreen body
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // List of changes separate for each inventory
+                              ...report.inventoryIdsWithChanges.map((invId) {
+                                final changes =
+                                    report.changesByInventory[invId] ?? [];
+                                final invName =
+                                    report.inventoryNames[invId] ?? invId;
+                                final isBuffer = invId == '_buffer_';
+
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  decoration: BoxDecoration(
+                                    color: cs.surfaceContainerHighest
+                                        .withValues(alpha: 0.35),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                        color: cs.outlineVariant
+                                            .withValues(alpha: 0.4)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      // Inventory Section Header
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: cs.surfaceContainerHighest
+                                              .withValues(alpha: 0.6),
+                                          borderRadius:
+                                              const BorderRadius.vertical(
+                                                  top: Radius.circular(13)),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              isBuffer
+                                                  ? Icons.shopping_bag_outlined
+                                                  : Icons.folder_outlined,
+                                              size: 18,
+                                              color: isBuffer
+                                                  ? cs.secondary
+                                                  : cs.primary,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                invName,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 14,
+                                                  color: cs.onSurface,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: isBuffer
+                                                    ? cs.secondaryContainer
+                                                    : cs.primaryContainer,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                l10n.whatsNewChangesCount(
+                                                    changes.length),
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: isBuffer
+                                                      ? cs.onSecondaryContainer
+                                                      : cs.onPrimaryContainer,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+
+                                      // Components changes in this inventory
+                                      ListView.separated(
+                                        shrinkWrap: true,
+                                        physics:
+                                            const NeverScrollableScrollPhysics(),
+                                        itemCount: changes.length,
+                                        separatorBuilder: (_, __) => Divider(
+                                          height: 1,
+                                          indent: 14,
+                                          endIndent: 14,
+                                          color: cs.outlineVariant
+                                              .withValues(alpha: 0.3),
+                                        ),
+                                        itemBuilder: (ctx2, idx) {
+                                          final change = changes[idx];
+                                          return _buildChangeTile(
+                                            ctx2,
+                                            change,
+                                            l10n,
+                                            cs,
+                                            onTap: () {
+                                              if (!updateBaseline) {
+                                                showDialog(
+                                                  context: dialogCtx,
+                                                  builder: (ctx) =>
+                                                      ComponentViewDialog(
+                                                    component: change.component,
+                                                    settings: ds.settings,
+                                                    inventoryId:
+                                                        change.inventoryId ==
+                                                                '_buffer_'
+                                                            ? null
+                                                            : change
+                                                                .inventoryId,
+                                                  ),
+                                                );
+                                              } else {
+                                                Navigator.pop(dialogCtx);
+                                                navigateToComponentChange(
+                                                    context, ds, change);
+                                              }
+                                            },
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: () async {
-                          await setDontShowPopup(dontShowAgain);
-                          await saveCurrentAsBaseline(ds);
-                          changesNotifier.value = null;
-                          if (dialogCtx.mounted) {
-                            Navigator.pop(dialogCtx);
-                          }
-                        },
-                        child: Text(l10n.close),
+
+                      // Pinned bottom action bar
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: cs.outlineVariant.withValues(alpha: 0.4),
                       ),
-                    ],
-                  )
-                else
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      FilledButton(
-                        onPressed: () {
-                          if (dialogCtx.mounted) {
-                            Navigator.pop(dialogCtx);
-                          }
-                        },
-                        child: Text(l10n.close),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        child: updateBaseline
+                            ? Row(
+                                children: [
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () {
+                                        setDialogState(() {
+                                          dontShowAgain = !dontShowAgain;
+                                        });
+                                      },
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 6, horizontal: 4),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: Checkbox(
+                                                value: dontShowAgain,
+                                                materialTapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                onChanged: (val) {
+                                                  setDialogState(() {
+                                                    dontShowAgain =
+                                                        val ?? false;
+                                                  });
+                                                },
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                l10n.whatsNewDontShowAgain,
+                                                style: const TextStyle(
+                                                    fontSize: 12.5),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  FilledButton(
+                                    onPressed: closeDialog,
+                                    child: Text(l10n.close),
+                                  ),
+                                ],
+                              )
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  FilledButton(
+                                    onPressed: closeDialog,
+                                    child: Text(l10n.close),
+                                  ),
+                                ],
+                              ),
                       ),
                     ],
                   ),
-              ],
-            );
-          },
-        );
-      },
-    );
+                ),
+              );
+            },
+          );
+        },
+      );
 
-    if (updateBaseline) {
-      // Save preference when dialog completes
-      await setDontShowPopup(dontShowAgain);
-    }
+      if (updateBaseline) {
+        // Save preference when dialog completes
+        await setDontShowPopup(dontShowAgain);
+      }
     } finally {
       _isDialogShowing = false;
     }
@@ -712,25 +744,26 @@ class InventoryChangesService {
     ColorScheme cs, {
     required VoidCallback onTap,
   }) {
-    Color badgeColor;
-    Color badgeTextColor;
-    String badgeText;
-    IconData typeIcon;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color iconBgColor;
+    final Color iconColor;
+    final String statusTooltip;
+    final IconData typeIcon;
 
     if (change.isAdded) {
-      badgeColor = Colors.green.withValues(alpha: 0.18);
-      badgeTextColor = Colors.green.shade800;
-      badgeText = l10n.whatsNewAdded;
+      iconBgColor = Colors.green.withValues(alpha: isDark ? 0.22 : 0.15);
+      iconColor = isDark ? Colors.green.shade300 : Colors.green.shade800;
+      statusTooltip = l10n.whatsNewAdded;
       typeIcon = Icons.add_circle_outline;
     } else if (change.isModified) {
-      badgeColor = Colors.blue.withValues(alpha: 0.18);
-      badgeTextColor = Colors.blue.shade800;
-      badgeText = l10n.whatsNewModified;
+      iconBgColor = Colors.blue.withValues(alpha: isDark ? 0.22 : 0.15);
+      iconColor = isDark ? Colors.blue.shade300 : Colors.blue.shade800;
+      statusTooltip = l10n.whatsNewModified;
       typeIcon = Icons.edit_outlined;
     } else {
-      badgeColor = cs.errorContainer.withValues(alpha: 0.5);
-      badgeTextColor = cs.error;
-      badgeText = l10n.whatsNewDeleted;
+      iconBgColor = cs.errorContainer.withValues(alpha: isDark ? 0.45 : 0.6);
+      iconColor = cs.error;
+      statusTooltip = l10n.whatsNewDeleted;
       typeIcon = Icons.delete_outline;
     }
 
@@ -744,51 +777,35 @@ class InventoryChangesService {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Icon(typeIcon, size: 18, color: badgeTextColor),
+            Tooltip(
+              message: statusTooltip,
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: iconBgColor,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(typeIcon, size: 18, color: iconColor),
+              ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: badgeColor,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          badgeText,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: badgeTextColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          c.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.5,
-                            decoration: change.isDeleted
-                                ? TextDecoration.lineThrough
-                                : null,
-                            color: change.isDeleted
-                                ? cs.onSurfaceVariant
-                                : cs.onSurface,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    c.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      decoration:
+                          change.isDeleted ? TextDecoration.lineThrough : null,
+                      color: change.isDeleted
+                          ? cs.onSurfaceVariant
+                          : cs.onSurface,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 4),
 
@@ -796,19 +813,19 @@ class InventoryChangesService {
                   if (change.isAdded) ...[
                     Text(
                       '${c.drawer.isNotEmpty ? "${c.drawer} • " : ""}${l10n.qtyShort(c.quantity)}${c.description.isNotEmpty ? " • ${c.description}" : ""}',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                      maxLines: 1,
+                      style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ] else if (change.isDeleted) ...[
                     Text(
                       '${c.drawer.isNotEmpty ? "${c.drawer} • " : ""}${l10n.qtyShort(c.quantity)}',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                     ),
                   ] else if (change.isModified) ...[
                     Wrap(
                       spacing: 6,
-                      runSpacing: 4,
+                      runSpacing: 6,
                       children: change.fieldChanges.map((fc) {
                         String text;
                         if (fc.fieldName == 'quantity') {
@@ -837,7 +854,7 @@ class InventoryChangesService {
 
                         return Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: cs.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(6),
@@ -845,7 +862,7 @@ class InventoryChangesService {
                           child: Text(
                             text,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               color: cs.onSurfaceVariant,
                               fontWeight: FontWeight.w500,
                             ),
@@ -859,7 +876,7 @@ class InventoryChangesService {
             ),
             if (!change.isDeleted)
               Padding(
-                padding: const EdgeInsets.only(left: 6, top: 4),
+                padding: const EdgeInsets.only(left: 8, top: 8),
                 child: Icon(
                   Icons.arrow_forward_ios,
                   size: 13,

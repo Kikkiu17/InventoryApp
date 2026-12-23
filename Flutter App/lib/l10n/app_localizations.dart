@@ -592,20 +592,13 @@ abstract class AppLocalizations {
   String get newFeaturesAutoShowTitle;
   String get newFeaturesAutoShowSubtitle;
 
-  String get newFeatureCameraCropCategory;
-  String get newFeatureCameraCropTitle;
-  String get newFeatureCameraCropSubtitle;
-  String get newFeatureCameraCropStep1;
-  String get newFeatureCameraCropStep2;
-
-  String get newFeatureExistingCropCategory;
-  String get newFeatureExistingCropTitle;
-  String get newFeatureExistingCropSubtitle;
-  String get newFeatureExistingCropStep1;
-  String get newFeatureExistingCropStep2;
+  String get newFeatureHintsCategory;
+  String get newFeatureHintsTitle;
+  String get newFeatureHintsSubtitle;
+  String get newFeatureHintsStep1;
+  String get newFeatureHintsStep2;
 
   String get newFeatureMockComponent;
-  String get newFeatureMockPhotoLabel;
 
   // Photo Crop Screen
   String get cropPhotoTitle;

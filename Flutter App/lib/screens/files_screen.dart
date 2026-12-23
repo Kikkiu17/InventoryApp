@@ -5,7 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:open_filex/open_filex.dart';
 import '../l10n/app_localizations.dart';
 import '../services/data_service.dart';
+import '../services/feature_hints_service.dart';
 import '../models/component.dart';
+import '../models/feature_hint.dart';
+import '../widgets/feature_hint_widgets.dart';
 import '../widgets/image_viewer.dart';
 import '../widgets/component_view_dialog.dart';
 import '../widgets/component_dialog.dart';
@@ -68,6 +71,19 @@ class _FilesScreenState extends State<FilesScreen> {
       idx = latestComp.images.indexOf(currentPath);
     }
     if (idx < 0) return null;
+
+    if (FeatureHintsService.hasActiveHintForTarget(
+      FeatureHintTargetIds.filesImageCrop,
+    )) {
+      FeatureHintsService.completeHintsForTarget(
+        FeatureHintTargetIds.filesImageCrop,
+      );
+    }
+    if (FeatureHintsService.activeHintIds.contains(
+      FeatureHintIds.photoCropExisting,
+    )) {
+      FeatureHintsService.completeHint(FeatureHintIds.photoCropExisting);
+    }
 
     return cropAndPersistComponentImage(
       context,
@@ -409,16 +425,63 @@ class _FilesScreenState extends State<FilesScreen> {
         ),
       ),
       if (item.isImage)
-        PopupMenuItem<String>(
-          value: 'crop',
-          child: Row(
+        () {
+          final highlightCrop = FeatureHintsService.hasActiveHintForTarget(
+            FeatureHintTargetIds.filesImageCrop,
+          );
+          final hintColors =
+              highlightCrop ? FeatureHintColors.of(context) : null;
+          final cropRow = Row(
             children: [
-              const Icon(Icons.crop, size: 18),
+              Icon(
+                Icons.crop,
+                size: 18,
+                color: hintColors?.accent,
+              ),
               const SizedBox(width: 10),
-              Text(l10n.cropAction),
+              Text(
+                l10n.cropAction,
+                style: hintColors != null
+                    ? TextStyle(
+                        color: hintColors.subtleChipForeground,
+                        fontWeight: FontWeight.w600,
+                      )
+                    : null,
+              ),
+              if (hintColors != null) ...[
+                const SizedBox(width: 8),
+                const Spacer(),
+                Icon(
+                  Icons.arrow_back_rounded,
+                  size: 16,
+                  color: hintColors.accent,
+                ),
+              ],
             ],
-          ),
-        ),
+          );
+          return PopupMenuItem<String>(
+            value: 'crop',
+            padding: hintColors != null
+                ? const EdgeInsets.symmetric(horizontal: 6)
+                : null,
+            child: hintColors != null
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: hintColors.subtleChipBackground,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: hintColors.accent.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: cropRow,
+                  )
+                : cropRow,
+          );
+        }(),
       if (!item.isImage)
         PopupMenuItem<String>(
           value: 'rename',
@@ -722,14 +785,18 @@ class _FilesScreenState extends State<FilesScreen> {
                           subtitle: Text(
                               '${l10n.itemPrefix}: ${item.component.name}'),
                           onTap: () => _openAttachment(context, item),
-                          trailing: PopupMenuButton<String>(
-                            icon: Icon(Icons.more_vert,
-                                color: cs.onSurfaceVariant),
-                            tooltip: l10n.options,
-                            onSelected: (val) =>
-                                _handleContextMenuSelection(context, item, val),
-                            itemBuilder: (menuCtx) =>
-                                _buildContextMenuItems(menuCtx, item),
+                          trailing: FeatureHintPointer(
+                            targetId: FeatureHintTargetIds.filesImageCrop,
+                            eligible: item.isImage,
+                            child: PopupMenuButton<String>(
+                              icon: Icon(Icons.more_vert,
+                                  color: cs.onSurfaceVariant),
+                              tooltip: l10n.options,
+                              onSelected: (val) => _handleContextMenuSelection(
+                                  context, item, val),
+                              itemBuilder: (menuCtx) =>
+                                  _buildContextMenuItems(menuCtx, item),
+                            ),
                           ),
                         ),
                       );

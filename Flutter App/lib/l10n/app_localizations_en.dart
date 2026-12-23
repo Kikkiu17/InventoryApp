@@ -1094,31 +1094,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Automatically show the feature guide when the app is updated';
 
   @override
-  String get newFeatureCameraCropCategory => 'Camera & Crop';
+  String get newFeatureHintsCategory => 'In-App Hints';
   @override
-  String get newFeatureCameraCropTitle => 'Crop Photos Right After Capture';
+  String get newFeatureHintsTitle => 'Guided hints for new features';
   @override
-  String get newFeatureCameraCropSubtitle => 'Frame your component cleanly by dragging the corners or edges right after taking a photo.';
+  String get newFeatureHintsSubtitle => 'After updates, amber arrows and highlights guide you straight to added or updated actions.';
   @override
-  String get newFeatureCameraCropStep1 => 'Take a photo and drag the corner or edge handles to frame the component';
+  String get newFeatureHintsStep1 => 'Follow amber pointers on buttons and tap floating scroll arrows inside popups to jump straight to new controls.';
   @override
-  String get newFeatureCameraCropStep2 => 'Tap \'Retry\' to shoot again, or tap \'OK\' right away to keep it as is';
-
-  @override
-  String get newFeatureExistingCropCategory => 'Existing Images';
-  @override
-  String get newFeatureExistingCropTitle => 'Crop Saved Images Anytime';
-  @override
-  String get newFeatureExistingCropSubtitle => 'Refine any saved photo from the component editor, fullscreen viewer, or the Files tab.';
-  @override
-  String get newFeatureExistingCropStep1 => 'Tap the \'Crop\' button on thumbnails in the component editor or in the fullscreen viewer';
-  @override
-  String get newFeatureExistingCropStep2 => 'In the Files tab, right-click or long-press any image and choose \'Crop\'';
+  String get newFeatureHintsStep2 => 'Use the highlighted control or tap × to dismiss the hint—disable them anytime in Settings → About.';
 
   @override
   String get newFeatureMockComponent => '10kΩ Resistor';
-  @override
-  String get newFeatureMockPhotoLabel => 'Component photo';
 
   // Photo Crop Screen
   @override

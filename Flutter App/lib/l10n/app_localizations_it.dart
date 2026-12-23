@@ -1100,31 +1100,18 @@ class AppLocalizationsIt extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Mostra automaticamente la guida quando l\'app viene aggiornata';
 
   @override
-  String get newFeatureCameraCropCategory => 'Fotocamera & Ritaglio';
+  String get newFeatureHintsCategory => 'Guida in-app';
   @override
-  String get newFeatureCameraCropTitle => 'Ritaglia subito dopo lo scatto';
+  String get newFeatureHintsTitle => 'Indicatori guidati per le novità';
   @override
-  String get newFeatureCameraCropSubtitle => 'Inquadra al meglio il componente trascinando angoli o bordi prima di salvare la foto.';
+  String get newFeatureHintsSubtitle => 'Dopo ogni aggiornamento, frecce e cornici ambra ti guidano direttamente alle azioni nuove o modificate.';
   @override
-  String get newFeatureCameraCropStep1 => 'Scatta una foto e trascina gli angoli o i bordi per ritagliare l\'area desiderata';
+  String get newFeatureHintsStep1 => 'Segui le frecce ambra sui pulsanti e tocca la pillola di scorrimento nei popup per raggiungere subito la novità.';
   @override
-  String get newFeatureCameraCropStep2 => 'Tocca \'Riprova\' per scattare di nuovo oppure \'OK\' per confermare subito';
-
-  @override
-  String get newFeatureExistingCropCategory => 'Immagini Esistenti';
-  @override
-  String get newFeatureExistingCropTitle => 'Ritaglia anche le immagini già salvate';
-  @override
-  String get newFeatureExistingCropSubtitle => 'Migliora l\'inquadratura di qualsiasi foto esistente dall\'editor, dal visualizzatore o dalla pagina File.';
-  @override
-  String get newFeatureExistingCropStep1 => 'Tocca il pulsante \'Ritaglia\' sulle miniature nell\'editor o nella vista a schermo intero';
-  @override
-  String get newFeatureExistingCropStep2 => 'Nella pagina File, fai clic destro o tieni premuto su un\'immagine e scegli \'Ritaglia\'';
+  String get newFeatureHintsStep2 => 'Usa la funzione evidenziata o tocca × per chiudere l\'indicatore; puoi disattivarli in Impostazioni → Info.';
 
   @override
   String get newFeatureMockComponent => 'Resistore 10kΩ';
-  @override
-  String get newFeatureMockPhotoLabel => 'Foto componente';
 
   // Photo Crop Screen
   @override

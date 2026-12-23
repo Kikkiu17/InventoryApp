@@ -4,10 +4,12 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:open_filex/open_filex.dart';
 import '../models/component.dart';
+import '../models/feature_hint.dart';
 import '../models/settings.dart';
 import '../services/data_service.dart';
 import '../l10n/app_localizations.dart';
 import 'component_view_dialog.dart';
+import 'feature_hint_widgets.dart';
 import 'image_viewer.dart';
 
 class ComponentTile extends StatelessWidget {
@@ -198,14 +200,20 @@ class ComponentTile extends StatelessWidget {
                     const SizedBox(width: 6),
                   ],
                   // Edit and Duplicate Actions
-                  IconButton(
-                    icon: const Icon(Icons.edit_outlined, size: 20),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    style: IconButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
+                  FeatureHintPointer(
+                    targetId: FeatureHintTargetIds.componentEditButton,
+                    priority: component.images.isNotEmpty ? 1 : 0,
+                    arrowDirection: AxisDirection.down,
+                    matchEntryOnly: true,
+                    child: IconButton(
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      style: IconButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: onEdit,
                     ),
-                    onPressed: onEdit,
                   ),
                   const SizedBox(width: 4),
                   IconButton(

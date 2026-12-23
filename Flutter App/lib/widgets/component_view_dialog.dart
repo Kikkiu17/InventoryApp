@@ -5,8 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:open_filex/open_filex.dart';
 import '../l10n/app_localizations.dart';
 import '../models/component.dart';
+import '../models/feature_hint.dart';
 import '../models/settings.dart';
 import '../services/data_service.dart';
+import '../services/feature_hints_service.dart';
+import 'feature_hint_widgets.dart';
 import 'image_crop_screen.dart';
 import 'image_viewer.dart';
 
@@ -105,6 +108,12 @@ Future<String?> cropAndPersistComponentImage(
   );
   if (target == CropPersistTarget.none) return null;
 
+  if (FeatureHintsService.activeHintIds.contains(
+    FeatureHintIds.photoCropExisting,
+  )) {
+    FeatureHintsService.completeHint(FeatureHintIds.photoCropExisting);
+  }
+
   final effectiveInventoryId =
       target == CropPersistTarget.buffer ? '_buffer_' : inventoryId;
 
@@ -195,7 +204,7 @@ Future<String?> cropAndPersistComponentImage(
   return uploadedName;
 }
 
-class ComponentViewDialog extends StatelessWidget {
+class ComponentViewDialog extends StatefulWidget {
   final Component component;
   final AppSettings settings;
   final String? inventoryId;
@@ -212,6 +221,63 @@ class ComponentViewDialog extends StatelessWidget {
   });
 
   @override
+  State<ComponentViewDialog> createState() => _ComponentViewDialogState();
+}
+
+class _ComponentViewDialogState extends State<ComponentViewDialog> {
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _photoCropHintKey = GlobalKey();
+  int? _croppingImageIndex;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _completeViewPhotoCropHint() {
+    if (FeatureHintsService.hasActiveDestinationHintForTarget(
+      FeatureHintTargetIds.componentViewPhotoCrop,
+    )) {
+      FeatureHintsService.completeHintsForTarget(
+        FeatureHintTargetIds.componentViewPhotoCrop,
+      );
+    }
+    if (FeatureHintsService.activeHintIds.contains(
+      FeatureHintIds.photoCropExisting,
+    )) {
+      FeatureHintsService.completeHint(FeatureHintIds.photoCropExisting);
+    }
+  }
+
+  Future<void> _cropThumbnailImage(
+    BuildContext context, {
+    required DataService dataService,
+    required Component currentComp,
+    required int index,
+    required String imagePath,
+    required String? persistInventoryId,
+  }) async {
+    if (_croppingImageIndex != null) return;
+    _completeViewPhotoCropHint();
+    setState(() => _croppingImageIndex = index);
+    try {
+      await cropAndPersistComponentImage(
+        context,
+        dataService: dataService,
+        component: currentComp,
+        imageIndex: index,
+        imagePath: imagePath,
+        inventoryId: persistInventoryId,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _croppingImageIndex = null);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
@@ -220,231 +286,393 @@ class ComponentViewDialog extends StatelessWidget {
     // Get the latest component from the state in case it was updated (e.g. quantity or cropped image changed)
     final persistTarget = resolveCropPersistTarget(
       ds,
-      component.id,
-      inventoryId: inventoryId,
+      widget.component.id,
+      inventoryId: widget.inventoryId,
     );
     final Component currentComp;
     if (persistTarget == CropPersistTarget.activeInventory) {
-      currentComp = ds.components
-          .firstWhere((c) => c.id == component.id, orElse: () => component);
+      currentComp = ds.components.firstWhere(
+        (c) => c.id == widget.component.id,
+        orElse: () => widget.component,
+      );
     } else if (persistTarget == CropPersistTarget.buffer) {
-      currentComp = ds.bufferComponents
-          .firstWhere((c) => c.id == component.id, orElse: () => component);
+      currentComp = ds.bufferComponents.firstWhere(
+        (c) => c.id == widget.component.id,
+        orElse: () => widget.component,
+      );
     } else {
-      currentComp = component;
+      currentComp = widget.component;
     }
     final effectiveViewerInventoryId =
-        persistTarget == CropPersistTarget.buffer ? '_buffer_' : inventoryId;
+        persistTarget == CropPersistTarget.buffer
+            ? '_buffer_'
+            : widget.inventoryId;
     final persistInventoryId = persistTarget == CropPersistTarget.buffer
         ? '_buffer_'
-        : (inventoryId ?? ds.currentInventoryId);
+        : (widget.inventoryId ?? ds.currentInventoryId);
+    final canCropImages = currentComp.images.isNotEmpty &&
+        persistTarget != CropPersistTarget.none;
 
     return AlertDialog(
       title: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(child: Text(currentComp.name)),
-          if (ds.isRemote && ds.inventories.length > 1 && inventoryId != '_buffer_')
+          if (ds.isRemote &&
+              ds.inventories.length > 1 &&
+              widget.inventoryId != '_buffer_')
             IconButton(
               icon: const Icon(Icons.drive_file_move_outlined),
               tooltip: l10n.moveToAnotherInventory,
               color: cs.secondary,
               onPressed: () => _showMoveDialog(context, ds, currentComp),
             ),
-          if (onEdit != null)
+          if (widget.onEdit != null)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
               tooltip: l10n.editAction,
               color: cs.primary,
               onPressed: () {
                 Navigator.pop(context); // close view
-                onEdit!();
+                widget.onEdit!();
               },
             ),
         ],
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (currentComp.description.isNotEmpty) ...[
-              Text(currentComp.description, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
-              const SizedBox(height: 16),
-            ],
-            // Posizione
-            () {
-              if (currentComp.drawer.isEmpty) {
-                return _InfoRow(
-                  icon: Icons.location_on_outlined, 
-                  label: l10n.positionTitle, 
-                  value: l10n.notAssigned,
-                );
-              }
-              final container = settings.containers.firstWhere(
-                (c) => c.id == currentComp.cabinet,
-                orElse: () => ContainerConfig(id: currentComp.cabinet, name: l10n.containerNumber(currentComp.cabinet), rows: 4, columns: 6),
-              );
-              final containerDisplayName = container.name.isNotEmpty ? container.name : l10n.containerNumber(container.id);
-              
-              final basePos = settings.numCabinets > 1 
-                  ? '$containerDisplayName, ${l10n.drawerNumber(currentComp.drawer)}' 
-                  : l10n.drawerNumber(currentComp.drawer);
-              
-              if (currentComp.drawerZone != null) {
-                final key = '${currentComp.cabinet}_${currentComp.drawer}';
-                final zones = settings.drawerDividers[key] ?? 1;
-                final zoneText = getZoneLabel(currentComp.drawerZone!, zones, l10n);
-                return _InfoRow(
-                  icon: Icons.location_on_outlined, 
-                  label: l10n.positionTitle, 
-                  value: '$basePos (${l10n.compZoneLabel}: $zoneText)',
-                );
-              }
-              return _InfoRow(
-                icon: Icons.location_on_outlined, 
-                label: l10n.positionTitle, 
-                value: basePos,
-              );
-            }(),
-            const SizedBox(height: 16),
-            // Quantità con bottoni
-            Row(
-              children: [
-                Icon(Icons.inventory_2_outlined, color: cs.primary, size: 20),
-                const SizedBox(width: 8),
-                Text(l10n.quantityLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
-                const Spacer(),
-                IconButton(icon: const Icon(Icons.remove), onPressed: () => ds.updateQuantity(currentComp.id, -1, inventoryId)),
-                SizedBox(
-                  width: 40,
-                  child: Text('${currentComp.quantity}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                ),
-                IconButton(icon: const Icon(Icons.add), onPressed: () => ds.updateQuantity(currentComp.id, 1, inventoryId)),
+      content: FeatureHintScrollGuide(
+        targetId: FeatureHintTargetIds.componentViewPhotoCrop,
+        targetKey: _photoCropHintKey,
+        scrollController: _scrollController,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (currentComp.description.isNotEmpty) ...[
+                Text(currentComp.description,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: cs.onSurfaceVariant)),
+                const SizedBox(height: 16),
               ],
-            ),
-            const SizedBox(height: 16),
-            // Tags
-            if (currentComp.tags.isNotEmpty) ...[
-              Text(l10n.tagsLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6, runSpacing: 6,
-                children: currentComp.tags.map((t) => Chip(
-                  label: Text(t, style: TextStyle(color: cs.onPrimaryContainer, fontSize: 12)), 
-                  backgroundColor: cs.primaryContainer,
-                  padding: EdgeInsets.zero,
-                )).toList(),
+              // Posizione
+              () {
+                if (currentComp.drawer.isEmpty) {
+                  return _InfoRow(
+                    icon: Icons.location_on_outlined,
+                    label: l10n.positionTitle,
+                    value: l10n.notAssigned,
+                  );
+                }
+                final container = widget.settings.containers.firstWhere(
+                  (c) => c.id == currentComp.cabinet,
+                  orElse: () => ContainerConfig(
+                      id: currentComp.cabinet,
+                      name: l10n.containerNumber(currentComp.cabinet),
+                      rows: 4,
+                      columns: 6),
+                );
+                final containerDisplayName = container.name.isNotEmpty
+                    ? container.name
+                    : l10n.containerNumber(container.id);
+
+                final basePos = widget.settings.numCabinets > 1
+                    ? '$containerDisplayName, ${l10n.drawerNumber(currentComp.drawer)}'
+                    : l10n.drawerNumber(currentComp.drawer);
+
+                if (currentComp.drawerZone != null) {
+                  final key = '${currentComp.cabinet}_${currentComp.drawer}';
+                  final zones = widget.settings.drawerDividers[key] ?? 1;
+                  final zoneText =
+                      getZoneLabel(currentComp.drawerZone!, zones, l10n);
+                  return _InfoRow(
+                    icon: Icons.location_on_outlined,
+                    label: l10n.positionTitle,
+                    value: '$basePos (${l10n.compZoneLabel}: $zoneText)',
+                  );
+                }
+                return _InfoRow(
+                  icon: Icons.location_on_outlined,
+                  label: l10n.positionTitle,
+                  value: basePos,
+                );
+              }(),
+              const SizedBox(height: 16),
+              // Quantità con bottoni
+              Row(
+                children: [
+                  Icon(Icons.inventory_2_outlined, color: cs.primary, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.quantityLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  IconButton(
+                      icon: const Icon(Icons.remove),
+                      onPressed: () => ds.updateQuantity(
+                          currentComp.id, -1, widget.inventoryId)),
+                  SizedBox(
+                    width: 40,
+                    child: Text('${currentComp.quantity}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)),
+                  ),
+                  IconButton(
+                      icon: const Icon(Icons.add),
+                      onPressed: () => ds.updateQuantity(
+                          currentComp.id, 1, widget.inventoryId)),
+                ],
               ),
               const SizedBox(height: 16),
-            ],
-            // Proprietà (Special Tags)
-            if (currentComp.specialTagValues.isNotEmpty) ...[
-              Text(l10n.propertiesLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              ...currentComp.specialTagValues.entries.map((e) {
-                final st = settings.specialTags.where((s) => s.name == e.key).firstOrNull;
-                final unit = st?.unit ?? '';
-                final formatted = _formatValueWithUnit(e.value, unit);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    children: [
-                      Text('${e.key}: ', style: TextStyle(color: cs.onSurfaceVariant)),
-                      Text(formatted, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                );
-              }),
-              const SizedBox(height: 16),
-            ],
-            // Immagini
-            if (currentComp.images.isNotEmpty) ...[
-              Text(l10n.imagesSectionTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 100,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: currentComp.images.asMap().entries.map((entry) {
-                      final index = entry.key;
-                      final path = entry.value;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8.0),
-                        child: GestureDetector(
-                          key: ValueKey('component_view_image_$index'),
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (viewerCtx) => FullscreenImageViewer(
-                                  images: List<String>.from(currentComp.images),
-                                  initialIndex: index,
-                                  inventoryId: effectiveViewerInventoryId,
-                                  onCropImage:
-                                      persistTarget != CropPersistTarget.none
-                                          ? (imgIndex, imgPath) =>
-                                              cropAndPersistComponentImage(
-                                                viewerCtx,
-                                                dataService: ds,
-                                                component: currentComp,
-                                                imageIndex: imgIndex,
-                                                imagePath: imgPath,
-                                                inventoryId: persistInventoryId,
-                                              )
-                                          : null,
-                                ),
-                              ),
-                            );
-                          },
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              width: 100,
-                              height: 100,
-                              child: _buildImageWidget(
-                                context,
-                                path,
-                                effectiveViewerInventoryId,
-                              ),
-                            ),
+              // Tags
+              if (currentComp.tags.isNotEmpty) ...[
+                Text(l10n.tagsLabel,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: currentComp.tags
+                      .map((t) => Chip(
+                            label: Text(t,
+                                style: TextStyle(
+                                    color: cs.onPrimaryContainer,
+                                    fontSize: 12)),
+                            backgroundColor: cs.primaryContainer,
+                            padding: EdgeInsets.zero,
+                          ))
+                      .toList(),
+                ),
+                const SizedBox(height: 16),
+              ],
+              // Proprietà (Special Tags)
+              if (currentComp.specialTagValues.isNotEmpty) ...[
+                Text(l10n.propertiesLabel,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                ...currentComp.specialTagValues.entries.map((e) {
+                  final st = widget.settings.specialTags
+                      .where((s) => s.name == e.key)
+                      .firstOrNull;
+                  final unit = st?.unit ?? '';
+                  final formatted = _formatValueWithUnit(e.value, unit);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        Text('${e.key}: ',
+                            style: TextStyle(color: cs.onSurfaceVariant)),
+                        Expanded(
+                          child: Text(
+                            formatted,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
-                      );
-                    }).toList(),
-                  ),
+                      ],
+                    ),
+                  );
+                }),
+                const SizedBox(height: 16),
+              ],
+              // Immagini
+              if (currentComp.images.isNotEmpty) ...[
+                () {
+                  final gallerySection = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.imagesSectionTitle,
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 100,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children:
+                                currentComp.images.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final path = entry.value;
+                              final isCroppingThis =
+                                  _croppingImageIndex == index;
+                              final isBusy = _croppingImageIndex != null;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8.0),
+                                child: SizedBox(
+                                  width: 100,
+                                  height: 100,
+                                  child: Stack(
+                                    children: [
+                                      Positioned.fill(
+                                        child: GestureDetector(
+                                          key: ValueKey(
+                                              'component_view_image_$index'),
+                                          onTap: isBusy
+                                              ? null
+                                              : () {
+                                                  Navigator.push(
+                                                    context,
+                                                    MaterialPageRoute(
+                                                      builder: (viewerCtx) =>
+                                                          FullscreenImageViewer(
+                                                        images:
+                                                            List<String>.from(
+                                                                currentComp
+                                                                    .images),
+                                                        initialIndex: index,
+                                                        inventoryId:
+                                                            effectiveViewerInventoryId,
+                                                        onCropImage:
+                                                            persistTarget !=
+                                                                    CropPersistTarget
+                                                                        .none
+                                                                ? (imgIndex,
+                                                                    imgPath) {
+                                                                    _completeViewPhotoCropHint();
+                                                                    return cropAndPersistComponentImage(
+                                                                      viewerCtx,
+                                                                      dataService:
+                                                                          ds,
+                                                                      component:
+                                                                          currentComp,
+                                                                      imageIndex:
+                                                                          imgIndex,
+                                                                      imagePath:
+                                                                          imgPath,
+                                                                      inventoryId:
+                                                                          persistInventoryId,
+                                                                    );
+                                                                  }
+                                                                : null,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
+                                          child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            child: _buildImageWidget(
+                                              context,
+                                              path,
+                                              effectiveViewerInventoryId,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      if (canCropImages)
+                                        Positioned(
+                                          top: 4,
+                                          left: 4,
+                                          child: Tooltip(
+                                            message: l10n.cropAction,
+                                            child: Material(
+                                              color: Colors.black54,
+                                              shape: const CircleBorder(),
+                                              clipBehavior: Clip.antiAlias,
+                                              child: InkWell(
+                                                key: ValueKey(
+                                                    'component_view_crop_image_$index'),
+                                                onTap: isBusy
+                                                    ? null
+                                                    : () =>
+                                                        _cropThumbnailImage(
+                                                          context,
+                                                          dataService: ds,
+                                                          currentComp:
+                                                              currentComp,
+                                                          index: index,
+                                                          imagePath: path,
+                                                          persistInventoryId:
+                                                              persistInventoryId,
+                                                        ),
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.all(4),
+                                                  child: isCroppingThis
+                                                      ? const SizedBox(
+                                                          width: 15,
+                                                          height: 15,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color: Colors.white,
+                                                          ),
+                                                        )
+                                                      : const Icon(
+                                                          Icons.crop,
+                                                          color: Colors.white,
+                                                          size: 15,
+                                                        ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                  if (!canCropImages) return gallerySection;
+                  return FeatureHintSpotlight(
+                    key: _photoCropHintKey,
+                    targetId: FeatureHintTargetIds.componentViewPhotoCrop,
+                    child: gallerySection,
+                  );
+                }(),
+                const SizedBox(height: 16),
+              ],
+              // Allegati
+              if (currentComp.attachments.isNotEmpty) ...[
+                Text(l10n.attachmentsTitle,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Column(
+                  children: currentComp.attachments
+                      .map((a) => ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                                a.isLink ? Icons.link : Icons.insert_drive_file,
+                                color: cs.primary),
+                            title: Text(a.name,
+                                style: TextStyle(
+                                    color: cs.primary,
+                                    decoration: TextDecoration.underline)),
+                            onTap: () => _openAttachment(context, a, ds),
+                          ))
+                      .toList(),
                 ),
-              ),
-              const SizedBox(height: 16),
+              ]
             ],
-            // Allegati
-            if (currentComp.attachments.isNotEmpty) ...[
-              Text(l10n.attachmentsTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Column(
-                children: currentComp.attachments.map((a) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(a.isLink ? Icons.link : Icons.insert_drive_file, color: cs.primary),
-                  title: Text(a.name, style: TextStyle(color: cs.primary, decoration: TextDecoration.underline)),
-                  onTap: () => _openAttachment(context, a, ds),
-                )).toList(),
-              ),
-            ]
-          ],
+          ),
         ),
       ),
       actions: [
-        if (onGoToPosition != null)
+        if (widget.onGoToPosition != null)
           FilledButton.tonalIcon(
             icon: const Icon(Icons.explore_outlined, size: 18),
             label: Text(l10n.goToPosition),
             onPressed: () {
               Navigator.pop(context);
-              onGoToPosition!();
+              widget.onGoToPosition!();
             },
           ),
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.close)),
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(l10n.close)),
       ],
     );
   }
@@ -455,12 +683,13 @@ class ComponentViewDialog extends StatelessWidget {
     final regEnd = RegExp(r'^([0-9]+(?:\.[0-9]+)?)([a-zA-Zµ])$');
     final match = regEnd.firstMatch(v);
     if (match != null) {
-      return '${match.group(1)}${match.group(2)}$unit'; 
+      return '${match.group(1)}${match.group(2)}$unit';
     }
     return '$v$unit';
   }
 
-  Future<void> _openAttachment(BuildContext context, Attachment a, DataService ds) async {
+  Future<void> _openAttachment(
+      BuildContext context, Attachment a, DataService ds) async {
     if (a.isLink) {
       final uri = Uri.parse(a.path);
       try {
@@ -468,7 +697,8 @@ class ComponentViewDialog extends StatelessWidget {
       } catch (_) {}
     } else {
       try {
-        final localPath = await ds.getOrDownloadAttachment(a.path, inventoryId);
+        final localPath =
+            await ds.getOrDownloadAttachment(a.path, widget.inventoryId);
         await OpenFilex.open(localPath);
       } catch (_) {}
     }
@@ -480,10 +710,11 @@ class ComponentViewDialog extends StatelessWidget {
     String? effectiveInvId,
   ]) {
     final ds = Provider.of<DataService>(context, listen: false);
-    final invId = effectiveInvId ?? inventoryId;
+    final invId = effectiveInvId ?? widget.inventoryId;
     if (_isAbsolutePath(imagePath)) {
       return Image.file(
         File(imagePath),
+        key: ValueKey(imagePath),
         fit: BoxFit.cover,
         errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
       );
@@ -491,6 +722,7 @@ class ComponentViewDialog extends StatelessWidget {
         imagePath.startsWith('https://')) {
       return Image.network(
         imagePath,
+        key: ValueKey(imagePath),
         fit: BoxFit.cover,
         errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
       );
@@ -501,6 +733,7 @@ class ComponentViewDialog extends StatelessWidget {
         if (localFile.existsSync()) {
           return Image.file(
             localFile,
+            key: ValueKey(localPath),
             fit: BoxFit.cover,
             errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
           );
@@ -509,12 +742,14 @@ class ComponentViewDialog extends StatelessWidget {
       if (ds.mode == StorageMode.remote && ds.serverConnected) {
         return Image.network(
           ds.getAttachmentUrl(imagePath, invId),
+          key: ValueKey(imagePath),
           fit: BoxFit.cover,
           errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
         );
       } else {
         return Image.file(
           File(localPath),
+          key: ValueKey(localPath),
           fit: BoxFit.cover,
           errorBuilder: (ctx, err, st) => const Icon(Icons.broken_image),
         );
@@ -522,9 +757,13 @@ class ComponentViewDialog extends StatelessWidget {
     }
   }
 
-  Future<void> _showMoveDialog(BuildContext context, DataService ds, Component component) async {
+  Future<void> _showMoveDialog(
+      BuildContext context, DataService ds, Component component) async {
     final l10n = context.l10n;
-    final sourceInvId = (inventoryId != null && inventoryId!.isNotEmpty) ? inventoryId! : ds.currentInventoryId;
+    final sourceInvId =
+        (widget.inventoryId != null && widget.inventoryId!.isNotEmpty)
+            ? widget.inventoryId!
+            : ds.currentInventoryId;
     final otherInventories = ds.inventories.where((inv) => inv.id != sourceInvId).toList();
     if (otherInventories.isEmpty) return;
 

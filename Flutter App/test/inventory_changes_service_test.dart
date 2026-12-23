@@ -736,5 +736,310 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text("What's Changed"), findsNothing);
     });
+
+    Future<void> pumpChangesDialogApp(
+      WidgetTester tester, {
+      required InventoryChangesReport report,
+      required DataService ds,
+      Locale locale = const Locale('en'),
+      ThemeMode themeMode = ThemeMode.light,
+      bool updateBaseline = true,
+      String? customTitle,
+      String? customSubtitle,
+    }) async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<DataService>.value(
+          value: ds,
+          child: MaterialApp(
+            locale: locale,
+            theme: ThemeData.light(useMaterial3: true),
+            darkTheme: ThemeData.dark(useMaterial3: true),
+            themeMode: themeMode,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: Builder(
+              builder: (context) {
+                return Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () => InventoryChangesService.showChangesDialog(
+                        context,
+                        report,
+                        ds: ds,
+                        updateBaseline: updateBaseline,
+                        customTitle: customTitle,
+                        customSubtitle: customSubtitle,
+                      ),
+                      child: const Text('Open Dialog'),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Dialog'));
+      await tester.pumpAndSettle();
+    }
+
+    InventoryChangesReport buildSampleReport() {
+      final compAdded = Component(
+        id: 'c1',
+        name: 'BME280 Sensor',
+        drawer: 'A1',
+        quantity: 4,
+        description: 'Temp & humidity module',
+      );
+      final compModOld = Component(
+        id: 'c2',
+        name: 'Resistor 10k',
+        drawer: 'B1',
+        quantity: 10,
+      );
+      final compModNew = Component(
+        id: 'c2',
+        name: 'Resistor 10k',
+        drawer: 'B2',
+        quantity: 25,
+      );
+      final compDeleted = Component(
+        id: 'c3',
+        name: 'Legacy Relay',
+        drawer: 'C4',
+        quantity: 2,
+      );
+
+      return InventoryChangesService.computeChanges(
+        currentInventories: {
+          'inv1': [compAdded, compModNew],
+        },
+        previousInventories: {
+          'inv1': [compModOld, compDeleted],
+        },
+        inventoryNames: {'inv1': 'Electronics Lab'},
+      );
+    }
+
+    testWidgets('shows fullscreen dialog filling mobile viewport (390x844)', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final report = buildSampleReport();
+      final ds = DataService();
+
+      await pumpChangesDialogApp(tester, report: report, ds: ds);
+
+      final dialogFinder = find.byType(Dialog);
+      expect(dialogFinder, findsOneWidget);
+      expect(tester.getRect(dialogFinder), equals(const Rect.fromLTWH(0, 0, 390, 844)));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows fullscreen dialog filling desktop viewport (1280x800)', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final report = buildSampleReport();
+      final ds = DataService();
+
+      await pumpChangesDialogApp(tester, report: report, ds: ds);
+
+      final dialogFinder = find.byType(Dialog);
+      expect(dialogFinder, findsOneWidget);
+      expect(tester.getRect(dialogFinder), equals(const Rect.fromLTWH(0, 0, 1280, 800)));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('preserves buttons in baseline mode and backup diff mode (updateBaseline: false)', (tester) async {
+      final report = buildSampleReport();
+      final ds = DataService();
+      InventoryChangesService.changesNotifier.value = report;
+
+      // Backup diff mode: updateBaseline == false
+      await pumpChangesDialogApp(
+        tester,
+        report: report,
+        ds: ds,
+        updateBaseline: false,
+        customTitle: 'Backup Diff',
+        customSubtitle: '2026-01-01',
+      );
+
+      expect(find.text('Backup Diff'), findsOneWidget);
+      expect(find.text('2026-01-01'), findsOneWidget);
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.text("Don't show again"), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Close'), findsOneWidget);
+      expect(find.widgetWithIcon(IconButton, Icons.close), findsOneWidget);
+
+      // Closing in updateBaseline: false does not clear changesNotifier
+      await tester.tap(find.widgetWithText(FilledButton, 'Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Backup Diff'), findsNothing);
+      expect(InventoryChangesService.changesNotifier.value, same(report));
+
+      // Standard mode: updateBaseline == true
+      await pumpChangesDialogApp(
+        tester,
+        report: report,
+        ds: ds,
+        updateBaseline: true,
+      );
+
+      expect(find.byType(Checkbox), findsOneWidget);
+      expect(find.text("Don't show again"), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Close'), findsOneWidget);
+      expect(find.widgetWithIcon(IconButton, Icons.close), findsOneWidget);
+
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text("What's Changed"), findsNothing);
+      expect(InventoryChangesService.changesNotifier.value, isNull);
+    });
+
+    testWidgets('renders only status icons with tooltips and no status text labels (EN)', (tester) async {
+      final report = buildSampleReport();
+      final ds = DataService();
+
+      await pumpChangesDialogApp(
+        tester,
+        report: report,
+        ds: ds,
+        locale: const Locale('en'),
+      );
+
+      // Status icons are rendered
+      expect(find.byIcon(Icons.add_circle_outline), findsOneWidget);
+      expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+
+      // Tooltips provide accessibility/hover text
+      expect(find.byTooltip('Added'), findsOneWidget);
+      expect(find.byTooltip('Modified'), findsOneWidget);
+      expect(find.byTooltip('Deleted'), findsOneWidget);
+
+      // Visible status text labels are NOT rendered
+      expect(find.text('Added'), findsNothing);
+      expect(find.text('Modified'), findsNothing);
+      expect(find.text('Deleted'), findsNothing);
+    });
+
+    testWidgets('renders only status icons with tooltips and no status text labels (IT, dark theme)', (tester) async {
+      final report = buildSampleReport();
+      final ds = DataService();
+
+      await pumpChangesDialogApp(
+        tester,
+        report: report,
+        ds: ds,
+        locale: const Locale('it'),
+        themeMode: ThemeMode.dark,
+      );
+
+      // Status icons are rendered
+      expect(find.byIcon(Icons.add_circle_outline), findsOneWidget);
+      expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+
+      // Tooltips in Italian
+      expect(find.byTooltip('Aggiunto'), findsOneWidget);
+      expect(find.byTooltip('Modificato'), findsOneWidget);
+      expect(find.byTooltip('Eliminato'), findsOneWidget);
+
+      // Visible Italian status text labels are NOT rendered
+      expect(find.text('Aggiunto'), findsNothing);
+      expect(find.text('Modificato'), findsNothing);
+      expect(find.text('Eliminato'), findsNothing);
+
+      // Dark theme uses high-contrast light shades for green/blue icons
+      final addedIcon = tester.widget<Icon>(find.byIcon(Icons.add_circle_outline));
+      final modifiedIcon = tester.widget<Icon>(find.byIcon(Icons.edit_outlined));
+      expect(addedIcon.color, equals(Colors.green.shade300));
+      expect(modifiedIcon.color, equals(Colors.blue.shade300));
+    });
+
+    testWidgets('no RenderFlex overflow on narrow mobile viewport with long names and many field changes', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final longAdded = Component(
+        id: 'c_long_add',
+        name: 'Ultra-Precision High-Voltage Low-Noise Operational Amplifier Module Dual Channel SMD Package',
+        drawer: 'Cabinet-12-Drawer-A42',
+        quantity: 1250,
+        description: 'Very long component description detailing electrical characteristics, supply rails, and soldering profile notes',
+      );
+      final longModOld = Component(
+        id: 'c_long_mod',
+        name: 'STM32F407VGT6 ARM Cortex-M4 Microcontroller Board Revision A',
+        drawer: 'A1',
+        cabinet: 1,
+        quantity: 3,
+        description: 'Old description text',
+        tags: ['mcu', 'arm'],
+        specialTagValues: {'Package': 'LQFP-100', 'Clock': '168MHz'},
+      );
+      final longModNew = Component(
+        id: 'c_long_mod',
+        name: 'STM32F407VGT6 ARM Cortex-M4 Microcontroller Development Board Revision B Extended',
+        drawer: 'Drawer-Long-Section-B12',
+        cabinet: 3,
+        quantity: 18,
+        description: 'Updated description text with additional specification details',
+        tags: ['mcu', 'arm', 'dev-board', 'cortex-m4'],
+        specialTagValues: {'Package': 'LQFP-100-Tray', 'Clock': '168MHz-Max'},
+      );
+      final longDeleted = Component(
+        id: 'c_long_del',
+        name: 'Deprecated Through-Hole Electrolytic Capacitor Assortment Kit 400V',
+        drawer: 'Z99',
+        quantity: 42,
+      );
+
+      final report = InventoryChangesService.computeChanges(
+        currentInventories: {
+          'inv_long': [longAdded, longModNew],
+          '_buffer_': [
+            Component(
+              id: 'c_buf',
+              name: 'Unassigned Very Long Buffer Component Entry Waiting For Drawer Placement',
+              drawer: '',
+              quantity: 7,
+            ),
+          ],
+        },
+        previousInventories: {
+          'inv_long': [longModOld, longDeleted],
+          '_buffer_': [],
+        },
+        inventoryNames: {
+          'inv_long': 'Main Electronics Prototyping & Robotics Laboratory Inventory',
+          '_buffer_': 'Temporary Unsorted Components Buffer',
+        },
+      );
+
+      final ds = DataService();
+      await pumpChangesDialogApp(tester, report: report, ds: ds);
+
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Verify scrolling works cleanly without overflow
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -250));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
   });
 }

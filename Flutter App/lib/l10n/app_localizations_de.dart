@@ -1107,31 +1107,18 @@ class AppLocalizationsDe extends AppLocalizations {
   String get newFeaturesAutoShowSubtitle => 'Zeigt die Übersicht nach einem App-Update automatisch an';
 
   @override
-  String get newFeatureCameraCropCategory => 'Kamera & Zuschnitt';
+  String get newFeatureHintsCategory => 'In-App-Hinweise';
   @override
-  String get newFeatureCameraCropTitle => 'Fotos direkt nach der Aufnahme zuschneiden';
+  String get newFeatureHintsTitle => 'Geführte Hinweise für Neuheiten';
   @override
-  String get newFeatureCameraCropSubtitle => 'Richten Sie die Komponente direkt nach der Aufnahme durch Ziehen der Ecken oder Ränder aus.';
+  String get newFeatureHintsSubtitle => 'Nach Updates führen dich bernsteinfarbene Pfeile und Rahmen direkt zu neuen oder geänderten Aktionen.';
   @override
-  String get newFeatureCameraCropStep1 => 'Nehmen Sie ein Foto auf und ziehen Sie Ecken oder Ränder auf den gewünschten Ausschnitt';
+  String get newFeatureHintsStep1 => 'Folge bernsteinfarbenen Pfeilen auf Schaltflächen und tippe in Dialogen auf die Scroll-Pille, um direkt zur Neuheit zu springen.';
   @override
-  String get newFeatureCameraCropStep2 => 'Tippen Sie auf \'Wiederholen\' für eine neue Aufnahme oder direkt auf \'OK\' zum Bestätigen';
-
-  @override
-  String get newFeatureExistingCropCategory => 'Vorhandene Bilder';
-  @override
-  String get newFeatureExistingCropTitle => 'Gespeicherte Bilder jederzeit zuschneiden';
-  @override
-  String get newFeatureExistingCropSubtitle => 'Schneiden Sie gespeicherte Fotos im Editor, in der Vollbildansicht oder unter Dateien neu zu.';
-  @override
-  String get newFeatureExistingCropStep1 => 'Tippen Sie auf \'Zuschneiden\' bei den Vorschaubildern im Editor oder in der Vollbildansicht';
-  @override
-  String get newFeatureExistingCropStep2 => 'Wählen Sie unter Dateien per Rechtsklick oder langem Drücken auf ein Bild \'Zuschneiden\'';
+  String get newFeatureHintsStep2 => 'Nutze die hervorgehobene Funktion oder tippe × zum Ausblenden — jederzeit abschaltbar unter Einstellungen → Über.';
 
   @override
   String get newFeatureMockComponent => 'Widerstand 10kΩ';
-  @override
-  String get newFeatureMockPhotoLabel => 'Komponentenfoto';
 
   // Photo Crop Screen
   @override

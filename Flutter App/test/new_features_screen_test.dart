@@ -6,9 +6,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:inventario/l10n/app_localizations.dart';
 import 'package:inventario/models/component.dart';
+import 'package:inventario/models/feature_hint.dart';
 import 'package:inventario/screens/new_features_screen.dart';
 import 'package:inventario/screens/settings_screen.dart';
 import 'package:inventario/services/data_service.dart';
+import 'package:inventario/services/feature_hints_service.dart';
 import 'package:inventario/services/features_catalog.dart';
 import 'package:inventario/services/new_features_service.dart';
 
@@ -18,17 +20,21 @@ void main() {
     PackageInfo.setMockInitialValues(
       appName: 'inventario',
       packageName: 'com.example.inventario',
-      version: '1.20.0',
+      version: '1.21.0',
       buildNumber: '1',
       buildSignature: '',
     );
     NewFeaturesService.isShowing = false;
     NewFeaturesService.versionOverride = null;
+    NewFeaturesService.isAutoShowDisabledNotifier.value = false;
+    FeatureHintsService.resetStateForTesting();
   });
 
   tearDown(() {
     NewFeaturesService.isShowing = false;
     NewFeaturesService.versionOverride = null;
+    NewFeaturesService.isAutoShowDisabledNotifier.value = false;
+    FeatureHintsService.resetStateForTesting();
   });
 
   Widget buildTestableWidget(
@@ -73,11 +79,11 @@ void main() {
 
       expect(await NewFeaturesService.getLastSeenVersion(), isNull);
 
-      await NewFeaturesService.markCurrentVersionSeen('1.19.3');
-      expect(await NewFeaturesService.getLastSeenVersion(), equals('1.19.3'));
+      await NewFeaturesService.markCurrentVersionSeen('1.20.0');
+      expect(await NewFeaturesService.getLastSeenVersion(), equals('1.20.0'));
 
       // Default call stores at least FeaturesCatalog.currentCatalogVersion
-      NewFeaturesService.versionOverride = '1.19.3';
+      NewFeaturesService.versionOverride = '1.20.0';
       await NewFeaturesService.markCurrentVersionSeen();
       expect(
         await NewFeaturesService.getLastSeenVersion(),
@@ -85,13 +91,13 @@ void main() {
       );
 
       // Newer patch app version is preserved when marking seen
-      NewFeaturesService.versionOverride = '1.20.1';
+      NewFeaturesService.versionOverride = '1.21.1';
       await NewFeaturesService.markCurrentVersionSeen();
-      expect(await NewFeaturesService.getLastSeenVersion(), equals('1.20.1'));
+      expect(await NewFeaturesService.getLastSeenVersion(), equals('1.21.1'));
     });
 
     test(
-      'shouldShow returns true on fresh run or newer catalog version, false when seen, patched, or disabled',
+      'shouldShow returns true on fresh run or upgrade from 1.20.0, false when seen, patched, or disabled',
       () async {
         SharedPreferences.setMockInitialValues({});
 
@@ -99,19 +105,19 @@ void main() {
         expect(await NewFeaturesService.shouldShow(), isTrue);
 
         // Catalog version marked seen
+        await NewFeaturesService.markCurrentVersionSeen('1.21.0');
+        expect(await NewFeaturesService.shouldShow(), isFalse);
+
+        // Patch bumps (1.21.1 / 1.21.2) must NOT re-trigger 1.21.0 slides
+        NewFeaturesService.versionOverride = '1.21.1';
+        expect(await NewFeaturesService.shouldShow(), isFalse);
+
+        NewFeaturesService.versionOverride = '1.21.2';
+        expect(await NewFeaturesService.shouldShow(), isFalse);
+
+        // Upgrade from 1.20.0 -> 1.21.0 catalog is newer -> should show
+        NewFeaturesService.versionOverride = '1.21.0';
         await NewFeaturesService.markCurrentVersionSeen('1.20.0');
-        expect(await NewFeaturesService.shouldShow(), isFalse);
-
-        // Patch bumps (1.20.1 / 1.20.2) must NOT re-trigger 1.20.0 slides
-        NewFeaturesService.versionOverride = '1.20.1';
-        expect(await NewFeaturesService.shouldShow(), isFalse);
-
-        NewFeaturesService.versionOverride = '1.20.2';
-        expect(await NewFeaturesService.shouldShow(), isFalse);
-
-        // Previous release was seen -> 1.20.0 catalog is newer -> should show
-        NewFeaturesService.versionOverride = '1.20.0';
-        await NewFeaturesService.markCurrentVersionSeen('1.19.3');
         expect(await NewFeaturesService.shouldShow(), isTrue);
 
         // Opted out of future auto-show -> never shows automatically
@@ -119,38 +125,80 @@ void main() {
         expect(await NewFeaturesService.shouldShow(), isFalse);
       },
     );
+
+    test(
+      'initPreferences and setDontShowOnUpdate stay synchronized with FeatureHintsService',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+
+        expect(FeatureHintsService.activeHintIds, isEmpty);
+
+        // Initializing preferences syncs contextual hints for current catalog
+        await NewFeaturesService.initPreferences();
+        expect(
+          FeatureHintsService.activeHintIds,
+          containsAll([
+            FeatureHintIds.photoCropCapture,
+            FeatureHintIds.photoCropExisting,
+          ]),
+        );
+
+        // Opting out suppresses contextual hints immediately
+        await NewFeaturesService.setDontShowOnUpdate(true);
+        expect(FeatureHintsService.activeHintIds, isEmpty);
+
+        // Re-enabling restores uncompleted hints
+        await NewFeaturesService.setDontShowOnUpdate(false);
+        expect(
+          FeatureHintsService.activeHintIds,
+          containsAll([
+            FeatureHintIds.photoCropCapture,
+            FeatureHintIds.photoCropExisting,
+          ]),
+        );
+      },
+    );
   });
 
   group('NewFeaturesScreen Widget & Navigation Tests', () {
     testWidgets(
-      'Renders Page 1 with structure, category, title, visual mockup, and controls (IT)',
+      'Renders single v1.21.0 slide with Back hidden, Done shown, and amber contextual hint mockup (IT)',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
+        final itL10n = AppLocalizations.fromLocale(const Locale('it'));
 
         await tester.pumpWidget(buildTestableWidget(const NewFeaturesScreen()));
         await tester.pumpAndSettle();
 
         // Header title, synced version badge, and Skip button
-        expect(find.text("Novità dell'app"), findsOneWidget);
-        expect(find.text('v1.20.0'), findsOneWidget);
+        expect(find.text(itL10n.newFeaturesTitle), findsOneWidget);
+        expect(find.text('v1.21.0'), findsOneWidget);
         expect(find.byKey(const Key('new_features_skip_button')), findsOneWidget);
 
-        // Page 1 (photo_crop_capture) category, title, and mockup elements
-        expect(find.text('Fotocamera & Ritaglio'), findsOneWidget);
-        expect(find.text('Ritaglia subito dopo lo scatto'), findsOneWidget);
-        expect(find.text('Riprova'), findsOneWidget);
-        expect(find.text('OK'), findsOneWidget);
-        expect(find.text('Resistore 10kΩ'), findsOneWidget);
+        // Single slide (contextual_feature_hints) copy and mockup elements
+        expect(find.text(itL10n.newFeatureHintsCategory), findsOneWidget);
+        expect(find.text(itL10n.newFeatureHintsTitle), findsOneWidget);
+        expect(find.text(itL10n.newFeatureHintsSubtitle), findsOneWidget);
+        expect(find.text(itL10n.newFeatureHintsStep1), findsOneWidget);
+        expect(find.text(itL10n.newFeatureHintsStep2), findsOneWidget);
+        expect(find.text(itL10n.newFeatureMockComponent), findsOneWidget);
+        expect(find.text(itL10n.cropAction), findsOneWidget);
 
-        // Back button not visible on page 0
+        // Mockup icons representing pointer, edit target, scroll guide, and dismiss
+        expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+        expect(
+          find.byIcon(Icons.keyboard_double_arrow_down_rounded),
+          findsNWidgets(2), // Step 1 icon + floating scroll-guide pill icon
+        );
+
+        // Single-slide layout hides Back and displays Done on page 0
         expect(find.byKey(const Key('new_features_back_button')), findsNothing);
-
-        // Next button visible
         expect(
           find.byKey(const Key('new_features_next_done_button')),
           findsOneWidget,
         );
-        expect(find.text('Avanti'), findsOneWidget);
+        expect(find.text(itL10n.newFeaturesDone), findsOneWidget);
+        expect(find.text(itL10n.newFeaturesNext), findsNothing);
 
         // "Don't show for new versions" checkbox is present
         expect(
@@ -158,56 +206,9 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('Non mostrare per le nuove versioni'),
+          find.text(itL10n.newFeaturesDontShowForNewVersions),
           findsOneWidget,
         );
-      },
-    );
-
-    testWidgets(
-      'Forward and Back navigation works smoothly through both v1.20.0 pages',
-      (tester) async {
-        SharedPreferences.setMockInitialValues({});
-
-        await tester.pumpWidget(buildTestableWidget(const NewFeaturesScreen()));
-        await tester.pumpAndSettle();
-
-        // Page 1
-        expect(find.text('Fotocamera & Ritaglio'), findsOneWidget);
-        expect(find.byKey(const Key('new_features_back_button')), findsNothing);
-        expect(find.text('Avanti'), findsOneWidget);
-
-        // Tap Next to go to Page 2 (final page)
-        await tester.tap(find.byKey(const Key('new_features_next_done_button')));
-        await tester.pumpAndSettle();
-
-        // Page 2 (photo_crop_existing)
-        expect(find.text('Immagini Esistenti'), findsOneWidget);
-        expect(
-          find.text('Ritaglia anche le immagini già salvate'),
-          findsOneWidget,
-        );
-        expect(find.text('Resistore 10kΩ'), findsOneWidget);
-        expect(find.text('Foto componente'), findsOneWidget);
-        expect(find.text('Ritaglia'), findsOneWidget);
-        expect(find.text('Vedi elemento'), findsOneWidget);
-        expect(find.text('OK'), findsOneWidget);
-
-        // Back button is available and primary CTA is now Done ("Ho capito")
-        expect(
-          find.byKey(const Key('new_features_back_button')),
-          findsOneWidget,
-        );
-        expect(find.text('Ho capito'), findsOneWidget);
-        expect(find.text('Avanti'), findsNothing);
-
-        // Tap Back to return to Page 1
-        await tester.tap(find.byKey(const Key('new_features_back_button')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Fotocamera & Ritaglio'), findsOneWidget);
-        expect(find.byKey(const Key('new_features_back_button')), findsNothing);
-        expect(find.text('Avanti'), findsOneWidget);
       },
     );
 
@@ -244,9 +245,10 @@ void main() {
     );
 
     testWidgets(
-      'Done button on final page dismisses screen and marks version seen',
+      'Done button on page 0 dismisses single-slide screen and marks v1.21.0 seen',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
+        final itL10n = AppLocalizations.fromLocale(const Locale('it'));
 
         await tester.pumpWidget(
           buildTestableWidget(
@@ -266,31 +268,28 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
 
-        expect(find.text("Novità dell'app"), findsOneWidget);
+        expect(find.text(itL10n.newFeaturesTitle), findsOneWidget);
+        expect(find.text(itL10n.newFeaturesDone), findsOneWidget);
+        expect(find.byKey(const Key('new_features_back_button')), findsNothing);
 
-        // Navigate to Page 2 (last page)
-        await tester.tap(find.byKey(const Key('new_features_next_done_button')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Ho capito'), findsOneWidget);
-
-        // Tap Done
+        // Tap Done directly on page 0
         await tester.tap(find.byKey(const Key('new_features_next_done_button')));
         await tester.pumpAndSettle();
 
         // Screen dismissed
-        expect(find.text("Novità dell'app"), findsNothing);
+        expect(find.text(itL10n.newFeaturesTitle), findsNothing);
         expect(find.text('Open'), findsOneWidget);
 
         // Version marked seen
-        expect(await NewFeaturesService.getLastSeenVersion(), equals('1.20.0'));
+        expect(await NewFeaturesService.getLastSeenVersion(), equals('1.21.0'));
       },
     );
 
-    testWidgets('Skip button dismisses screen and marks version seen', (
+    testWidgets('Skip button dismisses screen and marks v1.21.0 seen', (
       tester,
     ) async {
       SharedPreferences.setMockInitialValues({});
+      final itL10n = AppLocalizations.fromLocale(const Locale('it'));
 
       await tester.pumpWidget(
         buildTestableWidget(
@@ -309,21 +308,22 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      expect(find.text("Novità dell'app"), findsOneWidget);
+      expect(find.text(itL10n.newFeaturesTitle), findsOneWidget);
 
       // Tap Skip
       await tester.tap(find.byKey(const Key('new_features_skip_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text("Novità dell'app"), findsNothing);
+      expect(find.text(itL10n.newFeaturesTitle), findsNothing);
       expect(find.text('Open'), findsOneWidget);
-      expect(await NewFeaturesService.getLastSeenVersion(), equals('1.20.0'));
+      expect(await NewFeaturesService.getLastSeenVersion(), equals('1.21.0'));
     });
 
     testWidgets(
-      'System back dismissal (PopScope) marks version seen and persists opt-out state',
+      'System back dismissal (PopScope) marks v1.21.0 seen and persists opt-out state',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
+        final itL10n = AppLocalizations.fromLocale(const Locale('it'));
 
         await tester.pumpWidget(
           buildTestableWidget(
@@ -342,7 +342,7 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
 
-        expect(find.text("Novità dell'app"), findsOneWidget);
+        expect(find.text(itL10n.newFeaturesTitle), findsOneWidget);
 
         // Toggle opt-out checkbox before dismissing via system back
         await tester.tap(
@@ -354,18 +354,19 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
 
-        expect(find.text("Novità dell'app"), findsNothing);
+        expect(find.text(itL10n.newFeaturesTitle), findsNothing);
         expect(find.text('Open'), findsOneWidget);
-        expect(await NewFeaturesService.getLastSeenVersion(), equals('1.20.0'));
+        expect(await NewFeaturesService.getLastSeenVersion(), equals('1.21.0'));
         expect(await NewFeaturesService.isDontShowOnUpdateEnabled(), isTrue);
         expect(await NewFeaturesService.shouldShow(), isFalse);
       },
     );
 
     testWidgets(
-      'Localizations work properly across both slides in English locale',
+      'Localizations work properly for v1.21.0 slide in English locale',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
+        final enL10n = AppLocalizations.fromLocale(const Locale('en'));
 
         await tester.pumpWidget(
           buildTestableWidget(
@@ -375,30 +376,24 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text("What's New"), findsOneWidget);
-        expect(find.text('v1.20.0'), findsOneWidget);
-        expect(find.text('Skip'), findsOneWidget);
-        expect(find.text('Next'), findsOneWidget);
-        expect(find.text("Don't show for new versions"), findsOneWidget);
+        expect(find.text(enL10n.newFeaturesTitle), findsOneWidget);
+        expect(find.text('v1.21.0'), findsOneWidget);
+        expect(find.text(enL10n.newFeaturesSkip), findsOneWidget);
+        expect(find.text(enL10n.newFeaturesDone), findsOneWidget);
+        expect(find.text(enL10n.newFeaturesNext), findsNothing);
+        expect(find.byKey(const Key('new_features_back_button')), findsNothing);
+        expect(
+          find.text(enL10n.newFeaturesDontShowForNewVersions),
+          findsOneWidget,
+        );
 
-        // Slide 1 (EN)
-        expect(find.text('Camera & Crop'), findsOneWidget);
-        expect(find.text('Crop Photos Right After Capture'), findsOneWidget);
-        expect(find.text('Retry'), findsOneWidget);
-        expect(find.text('OK'), findsOneWidget);
-        expect(find.text('10kΩ Resistor'), findsOneWidget);
-
-        // Navigate to Slide 2 (EN)
-        await tester.tap(find.byKey(const Key('new_features_next_done_button')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Existing Images'), findsOneWidget);
-        expect(find.text('Crop Saved Images Anytime'), findsOneWidget);
-        expect(find.text('10kΩ Resistor'), findsOneWidget);
-        expect(find.text('Component photo'), findsOneWidget);
-        expect(find.text('Crop'), findsOneWidget);
-        expect(find.text('Back'), findsOneWidget);
-        expect(find.text('Got it'), findsOneWidget);
+        expect(find.text(enL10n.newFeatureHintsCategory), findsOneWidget);
+        expect(find.text(enL10n.newFeatureHintsTitle), findsOneWidget);
+        expect(find.text(enL10n.newFeatureHintsSubtitle), findsOneWidget);
+        expect(find.text(enL10n.newFeatureHintsStep1), findsOneWidget);
+        expect(find.text(enL10n.newFeatureHintsStep2), findsOneWidget);
+        expect(find.text(enL10n.newFeatureMockComponent), findsOneWidget);
+        expect(find.text(enL10n.cropAction), findsOneWidget);
       },
     );
 
@@ -418,7 +413,6 @@ void main() {
             drawer: 'A1',
             images: [
               '/storage/emulated/0/DCIM/very_long_component_photo_filename_2026.jpg',
-              '/storage/emulated/0/DCIM/second_angle.jpg',
             ],
           ),
         );
@@ -443,13 +437,6 @@ void main() {
                   themeMode: mode,
                 ),
               ),
-            );
-            await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull);
-
-            // Navigate to slide 2 and verify zero overflow there too
-            await tester.tap(
-              find.byKey(const Key('new_features_next_done_button')),
             );
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
@@ -492,6 +479,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text("Novità dell'app"), findsOneWidget);
+        expect(find.text('v1.21.0'), findsOneWidget);
 
         // Dismiss
         await tester.tap(find.byKey(const Key('new_features_skip_button')));
@@ -513,42 +501,55 @@ void main() {
 
         expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
         expect(await NewFeaturesService.isDontShowOnUpdateEnabled(), isTrue);
+        expect(FeatureHintsService.activeHintIds, isEmpty);
+
+        // Turning auto-show back on restores uncompleted contextual hints
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+        expect(await NewFeaturesService.isDontShowOnUpdateEnabled(), isFalse);
+        expect(
+          FeatureHintsService.activeHintIds,
+          containsAll([
+            FeatureHintIds.photoCropCapture,
+            FeatureHintIds.photoCropExisting,
+          ]),
+        );
       },
     );
   });
 
   group('Dynamic Sample Data & Catalog Tests', () {
     test(
-      'FeatureSampleData extracts real component and image basename in memory when present',
+      'FeatureSampleData extracts real component name in memory preferring components with images',
       () {
         final ds = DataService();
-        ds.components.add(
+        ds.components.addAll([
+          Component(
+            name: 'No Image Component',
+            drawer: 'A1',
+          ),
           Component(
             name: 'ESP32-WROOM-32',
             description: 'Modulo WiFi e Bluetooth',
             cabinet: 2,
             drawer: 'C10',
             drawerZone: 3,
-            images: [
-              '/storage/emulated/0/DCIM/esp32_front.jpg',
-              '/storage/emulated/0/DCIM/esp32_back.jpg',
-            ],
+            images: ['/storage/emulated/0/DCIM/esp32_front.jpg'],
           ),
-        );
+        ]);
 
         final l10n = AppLocalizations.fromLocale(const Locale('it'));
         final sample = FeatureSampleData.fromDataService(ds, l10n);
 
         expect(sample.isRealComponent, isTrue);
-        expect(sample.isRealImage, isTrue);
         expect(sample.componentName, equals('ESP32-WROOM-32'));
-        expect(sample.photoLabel, equals('esp32_front.jpg'));
-        expect(sample.imageCount, equals(2));
       },
     );
 
     test(
-      'FeatureSampleData uses real component name with localized photo fallback when component has no images',
+      'FeatureSampleData uses first named component when none have images',
       () {
         final ds = DataService();
         ds.components.add(
@@ -562,10 +563,7 @@ void main() {
         final sample = FeatureSampleData.fromDataService(ds, l10n);
 
         expect(sample.isRealComponent, isTrue);
-        expect(sample.isRealImage, isFalse);
         expect(sample.componentName, equals('Condensatore 100uF'));
-        expect(sample.photoLabel, equals(l10n.newFeatureMockPhotoLabel));
-        expect(sample.imageCount, equals(1));
       },
     );
 
@@ -578,25 +576,20 @@ void main() {
         final itL10n = AppLocalizations.fromLocale(const Locale('it'));
         final itSample = FeatureSampleData.fromDataService(ds, itL10n);
         expect(itSample.isRealComponent, isFalse);
-        expect(itSample.isRealImage, isFalse);
         expect(itSample.componentName, equals(itL10n.newFeatureMockComponent));
-        expect(itSample.photoLabel, equals(itL10n.newFeatureMockPhotoLabel));
-        expect(itSample.imageCount, equals(1));
 
         final enL10n = AppLocalizations.fromLocale(const Locale('en'));
         final nullSample = FeatureSampleData.fromDataService(null, enL10n);
         expect(nullSample.isRealComponent, isFalse);
-        expect(nullSample.isRealImage, isFalse);
         expect(
           nullSample.componentName,
           equals(enL10n.newFeatureMockComponent),
         );
-        expect(nullSample.photoLabel, equals(enL10n.newFeatureMockPhotoLabel));
       },
     );
 
     testWidgets(
-      'NewFeaturesScreen displays real user component and image label when DataService is provided',
+      'NewFeaturesScreen displays real user component name when DataService is provided',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final ds = DataService();
@@ -607,7 +600,7 @@ void main() {
             cabinet: 1,
             drawer: 'D5',
             drawerZone: 1,
-            images: ['cap_100uf_top.jpg', 'cap_100uf_side.jpg'],
+            images: ['cap_100uf_top.jpg'],
           ),
         );
 
@@ -619,29 +612,64 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Slide 1 shows real user component name on cropped result preview
         expect(find.text('Condensatore 100uF'), findsOneWidget);
-
-        // Slide 2 shows real user component name, photo label, and image count
-        await tester.tap(find.byKey(const Key('new_features_next_done_button')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Condensatore 100uF'), findsOneWidget);
-        expect(find.text('cap_100uf_top.jpg'), findsOneWidget);
-        expect(find.text('2'), findsOneWidget);
       },
     );
 
-    test('FeaturesCatalog contains exact v1.20.0 slides and removes v1.19.x slides', () {
-      expect(FeaturesCatalog.currentCatalogVersion, equals('1.20.0'));
+    test('FeaturesCatalog contains exact v1.21.0 single slide and removes v1.20.0 slides', () {
+      expect(FeaturesCatalog.currentCatalogVersion, equals('1.21.0'));
       final features = FeaturesCatalog.getFeatures();
-      expect(features.length, equals(2));
+      expect(features.length, equals(1));
 
       final ids = features.map((f) => f.id).toList();
-      expect(ids, equals(['photo_crop_capture', 'photo_crop_existing']));
-      expect(ids, isNot(contains('map_highlight_from_tile')));
-      expect(ids, isNot(contains('files_view_item_link')));
-      expect(ids, isNot(contains('settings_instant_autosave')));
+      expect(ids, equals(['contextual_feature_hints']));
+      expect(ids, isNot(contains('photo_crop_capture')));
+      expect(ids, isNot(contains('photo_crop_existing')));
+    });
+
+    test('FeaturesCatalog.getFeatureHints() binds live contextual hints to v1.21.0 catalog and targets', () {
+      final featureIds =
+          FeaturesCatalog.getFeatures().map((f) => f.id).toSet();
+      final hints = FeaturesCatalog.getFeatureHints();
+
+      expect(hints.length, equals(2));
+      expect(
+        hints.map((h) => h.id).toList(),
+        equals([
+          FeatureHintIds.photoCropCapture,
+          FeatureHintIds.photoCropExisting,
+        ]),
+      );
+
+      final enL10n = AppLocalizations.fromLocale(const Locale('en'));
+      final itL10n = AppLocalizations.fromLocale(const Locale('it'));
+
+      for (final hint in hints) {
+        expect(hint.catalogVersion, equals('1.21.0'));
+        expect(hint.catalogVersion, equals(FeaturesCatalog.currentCatalogVersion));
+        expect(featureIds, contains(hint.featureId));
+        expect(hint.entryTargetIds, contains(FeatureHintTargetIds.componentEditButton));
+        expect(hint.conciseLabel?.call(enL10n), equals('Crop'));
+        expect(hint.conciseLabel?.call(itL10n), equals('Ritaglia'));
+      }
+
+      final captureHint =
+          hints.firstWhere((h) => h.id == FeatureHintIds.photoCropCapture);
+      expect(
+        captureHint.destinationTargetIds,
+        equals([FeatureHintTargetIds.componentDialogPhotoCrop]),
+      );
+
+      final existingHint =
+          hints.firstWhere((h) => h.id == FeatureHintIds.photoCropExisting);
+      expect(
+        existingHint.destinationTargetIds,
+        equals([
+          FeatureHintTargetIds.componentDialogPhotoCrop,
+          FeatureHintTargetIds.componentViewPhotoCrop,
+          FeatureHintTargetIds.filesImageCrop,
+        ]),
+      );
     });
   });
 }
